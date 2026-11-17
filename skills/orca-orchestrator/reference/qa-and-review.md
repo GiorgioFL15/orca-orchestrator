@@ -78,7 +78,8 @@ rewrite them can make verify pass.
   task's accepted changes onto the integration branch (see "Dependencies are ordering only" in
   [SKILL.md](../SKILL.md)). Without the operator's authorization nothing is committed.
 - **Fail:** `task-update --id <task> --status failed --result "<failed checks>"`, then retry with the
-  findings ([recovery.md](recovery.md)). Three attempts in total, then the task is blocked. Its card leaves `doing` with the reason, `blocked` after the third.
+  findings ([recovery.md](recovery.md)). There is no cap: it is retried until it passes. Its card stays `doing`
+  with the attempt count and the reason in `result`.
 
 Release the worker (`worker-release`) once the verdict is recorded, and refill the slot at once.
 
@@ -97,7 +98,7 @@ Release the worker (`worker-release`) once the verdict is recorded, and refill t
    reviewer said. Files covered by `.gitignore` are not part of the fingerprint.
 5. Approved and unchanged: the implementation task is accepted; resolve its dependents' gates as above.
    Changes requested: reopen the implementation task with the reviewer's findings as a new attempt. It
-   counts toward the cap of 3.
+   counts as one more attempt.
 
 ## What the coordinator never does
 

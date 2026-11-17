@@ -7,9 +7,14 @@
       "title": "Add the parser",
       "change": "Create src/parser.py with a parse() function.",
       "acceptance": "parse('a=1') returns {'a': '1'}.",
-      "touch_paths": ["src/parser.py", "tests/test_parser.py"],
+      "touch_paths": [
+        "src/parser.py",
+        "tests/test_parser.py"
+      ],
       "deps": [],
-      "checks": ["python3 -m unittest tests.test_parser"],
+      "checks": [
+        "python3 -m unittest tests.test_parser"
+      ],
       "complexity": "low",
       "risk": "low",
       "executor_hint": "cursor:composer"
@@ -19,12 +24,19 @@
       "title": "Wire the parser into the CLI",
       "change": "Call parse() from src/cli.py. Needs T-1's src/parser.py, so it runs on the integration branch the operator authorized, which holds T-1's accepted change.",
       "acceptance": "The CLI prints parsed keys.",
-      "touch_paths": ["src/cli.py"],
-      "deps": ["T-1"],
-      "checks": ["python3 -m unittest discover -s tests -t ."],
+      "touch_paths": [
+        "src/cli.py"
+      ],
+      "deps": [
+        "T-1"
+      ],
+      "checks": [
+        "python3 -m unittest discover -s tests -t ."
+      ],
       "complexity": "medium",
       "risk": "medium",
       "executor_hint": "claude:sonnet"
     }
-  ]
+  ],
+  "monitor_minutes": 5
 }

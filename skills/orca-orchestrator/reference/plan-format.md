@@ -26,6 +26,9 @@ runs. `scripts/schema.py` (`validate_plan`) is the source of truth for these rul
 | `risk` | `low`, `medium` or `high` | How much damage a wrong change does. `high` adds a review. |
 | `executor_hint` | executor id or `null` | Optional preference such as `claude:sonnet`. Honored only when it fits the rules in [executors.md](executors.md). |
 
+Optional, not required: `monitor_minutes` (whole minutes, 1 or more) on a task sets how often the monitor
+checks it; on the plan it is the default for every task; without both it is 5. See [monitor.md](monitor.md).
+
 ## Rules
 
 - Two tasks that can run at the same time (neither depends on the other, directly or not) must not share

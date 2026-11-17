@@ -36,13 +36,16 @@ An empty `check --wait` is a checkpoint, not a failure. After a few empty waits,
 `check --wait` returns `question` and `escalation` messages along with `worker_done`.
 
 - Answer with `reply --id <msg_id> --body <text>` only when the answer is already in the approved plan.
-- Anything else (scope, design, credentials, permissions) goes to the operator. Mark the task `blocked`
-  meanwhile; independent tasks keep running.
+- Anything else (scope, design, credentials, permissions) goes to the operator. Its card shows `blocked`
+  only while it waits for the answer; independent tasks keep running.
 
 ## Retries
 
-At most **3 attempts per task**, counting the first. Every retry gets a new request id (the attempt
-number is part of it) and the findings of the previous attempt.
+There is **no cap on attempts**: a failed task is retried until it passes. Every retry gets a new request
+id (the attempt number is part of it) and the findings of the previous attempt. After two failures on an
+executor the task moves to the next one on the ladder (`pick.py executor --failures <ids>`); when every
+fitting executor has failed twice, it keeps retrying on the strongest. The monitor ([monitor.md](monitor.md))
+asks the operator when the same task keeps failing, but the retrying does not stop.
 
 - **The worker failed** (its dispatch failed or it reported `failed`): `worker-start --task <task>
   --retry-of <dispatch> --worktree path:<same worktree> --agent ... --model ... --retry-request <new id>`.
@@ -52,9 +55,9 @@ number is part of it) and the findings of the previous attempt.
   1.4.225), not covered by tests in this repository: `--retry-of` reopened only a failed dispatch.
 - Send the findings to the new worker: `send --to dispatch:<new dispatch> --subject "QA findings" --body
   <failed checks>`.
-- After the third failed attempt: `task-update --status blocked --result <reason>`. Its dependents stay
-  blocked. Report it to the operator. Move its card to `blocked` with the reason in `result`
-  (`CONTRACT.md` in the `connectors/` folder at the root of the orca-orchestrator checkout).
+- A failure never ends in `blocked`. Its dependents keep waiting. The card stays `doing`, with the attempt
+  count and the last findings in `result` (`CONTRACT.md` in the `connectors/` folder at the root of the
+  orca-orchestrator checkout).
 
 ## Usage limit hit
 
@@ -79,7 +82,9 @@ A refusal is Orca protecting the Run (task not startable, a circuit breaker, a b
 - Do not repeat the same call. Orca records the refusal under its request id, so the same id returns the
   same refusal.
 - Do not work around it. Never create a new Run or a new Task for the same work to dodge the breaker.
-- Stop, mark the task `blocked` (and its card, with the reason), and ask the operator. A refusal does not count as an attempt.
+- Stop and ask the operator: repeating the same call can only get the same refusal, so this is the one
+  case that waits for a person instead of retrying. Its card shows `blocked` with the reason until the
+  operator answers. A refusal does not count as an attempt.
 
 ## Coordinator restarted
 

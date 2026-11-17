@@ -33,6 +33,11 @@ def valid_check(c):
             and ("required" not in c or isinstance(c["required"], bool)))
 
 
+def _minutes_error(owner, v):
+    ok = isinstance(v, int) and not isinstance(v, bool) and v >= 1
+    return None if ok else f"{owner}: monitor_minutes must be a whole number of minutes, 1 or more"
+
+
 def validate_plan(plan):
     errs = []
     if not isinstance(plan, dict):
@@ -40,6 +45,10 @@ def validate_plan(plan):
     for k in ("id", "title"):
         if not isinstance(plan.get(k), str) or not plan[k]:
             errs.append(f"plan.{k} must be a non-empty string")
+    if "monitor_minutes" in plan:
+        e = _minutes_error("plan", plan["monitor_minutes"])
+        if e:
+            errs.append(e)
     tasks = plan.get("tasks")
     if not isinstance(tasks, list) or not tasks:
         return errs + ["plan.tasks must be a non-empty list"]
@@ -55,6 +64,10 @@ def validate_plan(plan):
         for f in TASK_FIELDS:
             if f not in t:
                 errs.append(f"{tid}: missing field {f}")
+        if "monitor_minutes" in t:
+            e = _minutes_error(tid, t["monitor_minutes"])
+            if e:
+                errs.append(e)
         for f in LISTS:
             if f in t and not (isinstance(t[f], list) and all(isinstance(x, str) for x in t[f])):
                 errs.append(f"{tid}: {f} must be a list of strings")

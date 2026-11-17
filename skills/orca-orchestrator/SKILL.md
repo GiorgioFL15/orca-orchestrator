@@ -21,6 +21,7 @@ named here was checked against `--help` on the Orca version pinned in [orca-comm
 - An Orca refusal is never retried as is and never worked around: no new Run or Task to dodge the circuit
   breaker. Stop and ask the operator. See [recovery.md](reference/recovery.md).
 - One coordinator terminal is bound to one Run at a time.
+- A failed task is never abandoned: it is retried, with the findings, until it passes.
 
 ## Accepted limit (v1)
 
@@ -59,14 +60,14 @@ commit that branch was at when they started. Nothing is committed without the op
 5. **Create in Orca.** `run-create`, then one `task-create` per plan task in dependency order, with
    `--deps` and a `--retry-request` id you record first. For each task that has dependencies, create
    exactly one QA gate with `gate-create`. Keep the map plan id -> Orca task id, gate id.
-6. **Loop** until every task is accepted or blocked, with at most the number of parallel workers the
+6. **Loop** until every task is accepted (a failed task is retried, never given up on), with at most the number of parallel workers the
    operator agreed to:
    1. `python3 scripts/pick.py ready --plan plan.json --accepted <ids> --active-paths <paths>` (both
       comma-separated; active paths are the `touch_paths` of tasks started and not yet accepted). Skip ids
-      already running or blocked. Confirm every dependency of the pick is accepted by you.
-   2. `python3 scripts/pick.py executor --plan plan.json --task <id> --config executors.json`. An
-      executor `claude:sonnet` starts with `--agent claude --model sonnet`. `none` means no executor fits:
-      ask the operator.
+      already running. Confirm every dependency of the pick is accepted by you.
+   2. `python3 scripts/pick.py executor --plan plan.json --task <id> --config executors.json [--failures <executor ids, one per failed attempt>]`. An
+      executor `claude:sonnet` starts with `--agent claude --model sonnet`. `none` means no executor fits
+      (all out for a usage limit): ask the operator, and retry when one returns.
    3. `orca orchestration worker-start --task <orca-task> --agent <provider> --model <model>
       --worktree new-top-level --repo <repo> --base-branch <base> --retry-request <id> --json`, where
       `<base>` is the integration branch if the task needs its dependencies' files. Card to `doing` (`create_card` if the task has none).
@@ -75,12 +76,16 @@ commit that branch was at when they started. Nothing is committed without the op
    5. On `worker_done`: run `scripts/verify.py` on that worktree ([qa-and-review.md](reference/qa-and-review.md)).
    6. Pass: mark it accepted (high risk: after its review passes) and resolve a dependent's gate with
       `gate-resolve` only when all of that dependent's dependencies are accepted. Fail: `task-update
-      --status failed` with the reason and retry, at most 3 attempts in total.
+      --status failed` with the reason and retry on the next attempt, with no cap ([recovery.md](reference/recovery.md)).
        Cards (`connectors/CONTRACT.md` in the checkout): accepted -> `done` with `pr_link`/`result` when
-       authorized; failure or worker exit -> out of `doing` with the reason; third failure -> `blocked` with
-       `result`; abandoned task -> `archive_card`.
+       authorized; failure or worker exit -> stays `doing` with the attempt count and the reason in `result`; `blocked`
+       only while it waits for the operator; abandoned task -> `archive_card`.
    7. `worker-release` the settled worker, then go back to step 1 at once to refill the slot. Do not
       wait for the other workers.
+   8. **Monitor.** Every task has a watch interval (`monitor_minutes`, default 5). Whenever one is due,
+      run the monitor pass of [monitor.md](reference/monitor.md): it tells you which workers are working,
+      stuck or waiting for an answer, and what to do about each. Use the time it prints as the
+      `--timeout-ms` of the next `check --wait`.
 7. **Review.** A `risk: high` task gets a read-only review task in its worktree before it counts as
    accepted; `scripts/fingerprint.py` must print the same digest before and after. Dependents wait for it.
 8. **Close.** Report per task: status, executor, attempts, QA result, review, worktree. Settle the cards.
@@ -107,3 +112,4 @@ Limit detection is not tested in this repository: confirm with the operator befo
 - [executors.md](reference/executors.md) - executors, the ladder and selection.
 - [qa-and-review.md](reference/qa-and-review.md) - acceptance checks and the high-risk review.
 - [recovery.md](reference/recovery.md) - lost responses, dead workers, limits, refusals, retries.
+- [monitor.md](reference/monitor.md) - the watchdog pass: working, stuck or waiting, and what to do.

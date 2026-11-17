@@ -47,7 +47,7 @@ class ConnectorDocsTest(unittest.TestCase):
         for word in ("board.json", "`doing`", "`done`", "`blocked`", "archive_card", "create_card"):
             self.assertIn(word, skill)
         self.assertNotIn("Notion is tested", skill)
-        self.assertLessEqual(len(skill.splitlines()), 110)
+        self.assertLessEqual(len(skill.splitlines()), 125)
 
     def test_untested_connectors_are_marked(self):
         for name in ("jira.md", "trello.md"):

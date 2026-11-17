@@ -20,7 +20,7 @@ Minimum set: `todo`, `doing`, `done`, `blocked`. The operator maps each to a val
 - A card never starts work. Only an approved plan does.
 - A card moves to `doing` when its task is dispatched.
 - A card moves to `done` when verify passes.
-- The moment the worker stops without passing verify, the card leaves `doing`: back to `todo` or to `blocked`, with the reason written in `result`.
+- A failed attempt never moves a card to `blocked`: the task is retried, so the card stays `doing` with the attempt count and the last findings in `result`. `blocked` only means the task is waiting for the operator (a question, an escalation or a refusal), with the reason in `result`.
 - An abandoned task's card is archived, never left in `doing`.
 - Writes are idempotent: find the card by its stable key (the plan task id stored on the card) and update it; create only when none exists. A re-run never duplicates cards.
 - Write only to the board and cards the operator named. `board.json` stores `board.id` (the database or

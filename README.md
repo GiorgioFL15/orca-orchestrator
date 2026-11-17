@@ -17,7 +17,11 @@ QA scripts pass on its worktree.
    first executor of the ladder that can take it. The coordinator refills a free slot (see Known limits).
 5. **Verify, then accept.** `scripts/verify.py` checks git integrity, scope, secrets and the task's own
    checks on the worktree. Only a pass accepts the task (high risk: after a read-only review), and only
-   accepted tasks release their dependents.
+   accepted tasks release their dependents. A failed task is retried until it passes, moving up the
+   executor ladder after repeated failures; it is never given up on.
+6. **Monitor.** A watchdog pass runs on an interval you set per task (default 5 minutes). It sorts each
+   worker into working, stuck or waiting for an answer, tries to fix it (a nudge, an answer from the plan,
+   a restart on the next executor) and only then hands it to the coordinator and you.
 
 The full method is the skill: [skills/orca-orchestrator/SKILL.md](skills/orca-orchestrator/SKILL.md).
 
@@ -77,7 +81,7 @@ The toy run needs no board: with none, the skill skips the card steps.
 
 | Area | Level | Evidence |
 |---|---|---|
-| Scripts: `schema`, `executors`, `pick`, `verify`, `fingerprint`, `leakscan` | Unit tests | `tests/test_<script>.py` |
+| Scripts: `schema`, `executors`, `pick`, `verify`, `fingerprint`, `leakscan`, `monitor` | Unit tests | `tests/test_<script>.py` |
 | Coordinator flow | Simulated with a stub Orca | `tests/test_flow.py` (with `tests/fake_orca.py`) |
 | Notion connector | Tested manually on 2026-11-17 against a real database: create, find by key, update of status/executor/result. Not tested: `archive_card`, adopting existing cards, PR link | `connectors/notion.md`, [evidence](docs/evidence/real-run-2026-11-17.md) |
 | Jira and Trello connectors | Contract defined, not tested. | `connectors/jira.md`, `connectors/trello.md` |
@@ -86,7 +90,8 @@ The toy run needs no board: with none, the skill skips the card steps.
 | Orca gate and retry behaviors | Noted from earlier use; one real run on 2026-11-17 observed the request-id and `--deps` behaviors (see evidence); otherwise not covered by tests | `reference/orca-commands.md`, `reference/recovery.md` |
 | Real end-to-end run with Orca and real workers | Recorded on 2026-11-17 on the toy plan (2 tasks, one Cursor and one Claude worker, both accepted by `verify.py`). Not exercised: parallel dispatch, a verify failure and retries, usage-limit fallback, the high-risk review, an integration branch, recovery | [docs/evidence/real-run-2026-11-17.md](docs/evidence/real-run-2026-11-17.md) |
 | Usage-limit fallback, failure/retry, parallel dispatch, high-risk review and integration branch with real workers | not yet recorded | Unit tests and `tests/test_flow.py` only |
-| Platform | macOS only | The suite has run on macOS only |
+| Monitor (`scripts/monitor.py`) | Unit tests of the stuck, question, exit and interval rules. Not run against real workers | `tests/test_monitor.py`, `reference/monitor.md` |
+| Platform | Built to run anywhere Python 3.12+, git and a POSIX shell run | The suite passes on macOS and on Linux (Python 3.12 and 3.13, in Docker). Windows: not tested; `verify.py` runs checks through `/bin/sh`, so use WSL or Git Bash |
 
 ## Known limits
 
