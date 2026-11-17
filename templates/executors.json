@@ -1,0 +1,10 @@
+{
+  "executors": [
+    {"id": "cursor:composer", "tier": "cheap", "max_complexity": "low", "capabilities": ["edit", "test"], "blocked_until": null},
+    {"id": "claude:haiku", "tier": "cheap", "max_complexity": "low", "capabilities": ["edit", "test"], "blocked_until": null},
+    {"id": "claude:sonnet", "tier": "standard", "max_complexity": "medium", "capabilities": ["edit", "test", "review"], "blocked_until": null},
+    {"id": "claude:opus", "tier": "strong", "max_complexity": "high", "capabilities": ["edit", "test", "review", "design"], "blocked_until": null}
+  ],
+  "ladder": ["cursor:composer", "claude:sonnet", "claude:opus"],
+  "allowed_models": []
+}

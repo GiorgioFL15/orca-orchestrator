@@ -1,0 +1,114 @@
+"""Executor selection and ready-task computation. Stdlib only."""
+import argparse
+import copy
+import fnmatch
+import json
+import sys
+from datetime import date, datetime, timezone
+
+LEVELS = ("low", "medium", "high")
+
+
+def _blocked(e, now):
+    b = e.get("blocked_until")
+    if not b:
+        return False
+    d = datetime.fromisoformat(b)
+    if d.tzinfo is None:
+        d = d.replace(tzinfo=timezone.utc)
+    return now < d
+
+
+def pick_executor(task, cfg, now):
+    by_id = {e["id"]: e for e in cfg["executors"]}
+    allowed = cfg.get("allowed_models") or None
+    need = LEVELS.index(task["complexity"])
+
+    def ok(eid, risk_check):
+        e = by_id.get(eid)
+        return (e is not None and LEVELS.index(e["max_complexity"]) >= need and not _blocked(e, now)
+                and (allowed is None or eid in allowed)
+                and not (risk_check and task["risk"] == "high" and e["tier"] == "cheap"))
+
+    hint = task.get("executor_hint")
+    # a hint still may not put a high-risk task on a cheap tier
+    if isinstance(hint, str) and hint in cfg["ladder"] and ok(hint, True):
+        return hint
+    return next((eid for eid in cfg["ladder"] if ok(eid, True)), None)
+
+
+def paths_overlap(a, b):
+    a, b = a.rstrip("/"), b.rstrip("/")
+    if a == b or a.startswith(b + "/") or b.startswith(a + "/"):
+        return True
+    return fnmatch.fnmatch(a, b) or fnmatch.fnmatch(b, a)
+
+
+def ready_tasks(plan, accepted, active_paths):
+    busy, out = set(active_paths), []
+    for t in plan["tasks"]:
+        if t["id"] in accepted or not all(d in accepted for d in t["deps"]):
+            continue
+        if any(paths_overlap(p, q) for p in t["touch_paths"] for q in busy):
+            continue
+        out.append(t["id"])
+        busy.update(t["touch_paths"])
+    return out
+
+
+def mark_blocked(cfg, executor_id, until):
+    new = copy.deepcopy(cfg)
+    for e in new["executors"]:
+        if e["id"] == executor_id:
+            e["blocked_until"] = until
+            return new
+    raise ValueError(f"unknown executor {executor_id}")
+
+
+def _load(p):
+    with open(p) as f:
+        return json.load(f)
+
+
+def _csv(s):
+    return {x for x in s.split(",") if x}
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser()
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    e = sub.add_parser("executor")
+    e.add_argument("--plan", required=True)
+    e.add_argument("--task", required=True)
+    e.add_argument("--config", required=True)
+    r = sub.add_parser("ready")
+    r.add_argument("--plan", required=True)
+    r.add_argument("--accepted", default="")
+    r.add_argument("--active-paths", default="")
+    b = sub.add_parser("block")
+    b.add_argument("--config", required=True)
+    b.add_argument("--executor", required=True)
+    b.add_argument("--until", required=True)
+    a = ap.parse_args(argv)
+    if a.cmd == "executor":
+        task = next(t for t in _load(a.plan)["tasks"] if t["id"] == a.task)
+        print(pick_executor(task, _load(a.config), datetime.now(timezone.utc)) or "none")
+    elif a.cmd == "ready":
+        print("\n".join(ready_tasks(_load(a.plan), _csv(a.accepted), _csv(a.active_paths))))
+    else:
+        try:
+            date.fromisoformat(a.until)  # the rule schema.validate_executors applies to blocked_until
+        except ValueError:
+            print("error: --until must be an ISO date (YYYY-MM-DD)", file=sys.stderr)
+            return 1
+        try:
+            new = mark_blocked(_load(a.config), a.executor, a.until)
+        except ValueError as e:  # unknown executor, or a config that is not JSON
+            print(f"error: {e}", file=sys.stderr)
+            return 1
+        print(json.dumps(new, indent=2))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

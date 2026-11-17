@@ -1,0 +1,12 @@
+.orca-orchestrator/*
+!.orca-orchestrator/board.example.json
+*.denylist
+# operator files the skill writes in the checkout root
+/plan.json
+/executors.json
+/executors.next.json
+/*.task.json
+.superpowers/
+__pycache__/
+*.pyc
+.DS_Store

@@ -1,0 +1,89 @@
+# plan.json
+
+Start from `templates/plan.json`. The planner writes the plan; the operator approves it before anything
+runs. `scripts/schema.py` (`validate_plan`) is the source of truth for these rules.
+
+## Top level
+
+| Field | Type | Rule |
+|---|---|---|
+| `id` | string | Non-empty. Used in request ids and reports. |
+| `title` | string | Non-empty. |
+| `tasks` | list | At least one task. |
+
+## Task fields (all required)
+
+| Field | Type | Meaning |
+|---|---|---|
+| `id` | string | Unique in the plan, for example `T-1`. |
+| `title` | string | One line. Becomes the Orca task title. |
+| `change` | string | What the worker changes, concretely. |
+| `acceptance` | string | What must be true when the task is done. |
+| `touch_paths` | list of strings | The only paths the worker may change. A path, a directory prefix (`src/`) or a glob (a `*` also matches `/`, so `docs/*.md` admits `.md` files at any depth). |
+| `deps` | list of task ids | Tasks that must be accepted before this one starts. No cycles, no unknown ids. Ordering only unless the task runs on an integration branch (below). |
+| `checks` | list | Commands run from the worktree root during QA. Each is a command string, or an object `{"cmd": ..., "name": ..., "required": ...}` where only `cmd` is required (`required: false` makes a failure not block). |
+| `complexity` | `low`, `medium` or `high` | How hard the change is. Picks the executor. |
+| `risk` | `low`, `medium` or `high` | How much damage a wrong change does. `high` adds a review. |
+| `executor_hint` | executor id or `null` | Optional preference such as `claude:sonnet`. Honored only when it fits the rules in [executors.md](executors.md). |
+
+## Rules
+
+- Two tasks that can run at the same time (neither depends on the other, directly or not) must not share
+  a `touch_paths` entry. `validate_plan` catches identical entries. At dispatch time `pick.py ready` also
+  treats prefixes and globs as overlapping (`src/` overlaps `src/a.py`), so overlapping tasks wait for
+  each other.
+- Keep `touch_paths` narrow. QA fails any change outside them.
+- Write `checks` so they run without prompts in a fresh worktree. Each has a 300 second timeout in QA.
+- A task that edits shared files (lock files, config, migrations) should depend on, or be depended on by,
+  every other task touching them.
+
+## Dependencies and the integration branch
+
+By default a dependency is **ordering only**. Every worker starts from the same base branch, and workers
+never commit, so a dependent's worktree does not contain the files its dependencies changed. Write such a
+dependent so it does not need them.
+
+When a dependent does need a predecessor's files, say so in its `change` text and get the operator to
+authorize an **integration branch** at approval time. Then:
+
+1. After the predecessor is accepted (QA and, for high risk, review), an operator-approved step commits its
+   accepted changes onto the integration branch.
+2. The dependent's worker starts with `--base-branch <integration branch>`.
+3. `verify.py` checks the dependent with `--base "$(git -C <worktree> merge-base <integration branch> HEAD)"`,
+   the integration branch's commit when the dependent started, so the predecessor's files count as base,
+   not as the dependent's changes.
+
+Nothing is committed to any branch without the operator's authorization. In `templates/plan.json`, `T-2`
+needs `T-1`'s parser, so it is an example of a task that runs on an integration branch.
+
+## Marking complexity and risk
+
+The planner marks both for every task; the operator can change them before approving.
+
+| Level | Complexity | Risk |
+|---|---|---|
+| `low` | Mechanical change, one or two files, the pattern already exists. | Easy to see and undo; no data, security or public interface involved. |
+| `medium` | Several files or a small design choice. | Touches behavior users see or a shared module. |
+| `high` | New design, tricky logic, broad change. | Security, money, data loss, migrations, public APIs, anything hard to undo. |
+
+`complexity` selects the cheapest executor that can handle it. `risk: high` never goes to a `cheap` tier
+executor and always gets a read-only review ([qa-and-review.md](qa-and-review.md)).
+
+## Validate
+
+From the checkout root:
+
+```sh
+python3 scripts/schema.py plan plan.json
+```
+
+It prints one error per line and exits 1, or prints `ok` and exits 0. Exit 2 means the file is missing or
+is not valid JSON. Fix all errors before asking for approval.
+
+## From the plan to Orca
+
+Each plan task becomes one Orca task. The task spec you pass to `task-create` should carry the
+`change`, the `acceptance`, the `touch_paths` as the only paths allowed, the `checks`, and these lines:
+do not commit or push; do not edit outside the allowed paths; ask the coordinator if blocked; report
+`worker_done` with outcome `succeeded` or `failed` when finished. `--deps` takes the Orca ids of the
+task's dependencies, so create dependencies first.

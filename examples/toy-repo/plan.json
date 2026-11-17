@@ -1,0 +1,30 @@
+{
+  "id": "toy",
+  "title": "Toy example: greeting and farewell",
+  "tasks": [
+    {
+      "id": "T-1",
+      "title": "Add the greeting",
+      "change": "Create src/greeting.py with greet(name) returning 'Hello, <name>!', and tests/test_greeting.py testing it with unittest. Add no other file: src/ and tests/ need no __init__.py.",
+      "acceptance": "greet('Ada') returns 'Hello, Ada!' and python3 -m unittest tests.test_greeting passes.",
+      "touch_paths": ["src/greeting.py", "tests/test_greeting.py"],
+      "deps": [],
+      "checks": ["python3 -m unittest tests.test_greeting"],
+      "complexity": "low",
+      "risk": "low",
+      "executor_hint": null
+    },
+    {
+      "id": "T-2",
+      "title": "Add the farewell",
+      "change": "Create src/farewell.py with farewell(name) returning 'Goodbye, <name>!', and tests/test_farewell.py testing it with unittest. Add no other file: src/ and tests/ need no __init__.py. The dependency on T-1 is ordering only: this task does not use T-1's files.",
+      "acceptance": "farewell('Ada') returns 'Goodbye, Ada!' and python3 -m unittest tests.test_farewell passes.",
+      "touch_paths": ["src/farewell.py", "tests/test_farewell.py"],
+      "deps": ["T-1"],
+      "checks": ["python3 -m unittest tests.test_farewell"],
+      "complexity": "low",
+      "risk": "low",
+      "executor_hint": null
+    }
+  ]
+}

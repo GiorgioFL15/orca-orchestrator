@@ -1,0 +1,94 @@
+# Recovery
+
+Orca is the only authority on what happened. When in doubt, ask Orca with a read-only command before
+acting, and never act twice on a guess.
+
+## Lost or unclear start response
+
+You recorded the `--retry-request` id before calling `worker-start`. If the call timed out, crashed, or
+exited 1 with `failed` or `outcome_unknown`:
+
+1. `orca orchestration request-show --request <id> --json`.
+2. `completed`: the start took effect. Repeat the same `worker-start` with the **same** id to get the
+   recorded receipt; it does not start a second worker.
+3. `pending`: the original call is still running, or Orca restarted before recording it. If the original
+   command is still alive, wait for it. Otherwise repeat with the same id.
+4. `absent`: Orca holds no receipt. That is not proof nothing happened. Look for a live worker on the task
+   with `worker-list --json` and `task-list --json`. If there is one, adopt it. If you cannot tell, stop
+   and ask the operator.
+
+Never start a second worker for a task that already has a live one.
+
+## Worker exited without `worker_done`
+
+An empty `check --wait` is a checkpoint, not a failure. After a few empty waits, look at the worker with
+`worker-show --dispatch <id> --json` and `worker-list --json`.
+
+- Declare it failed only with positive evidence from Orca that the worker exited or settled without
+  reporting. Then `task-update --status failed`, `worker-release`, and retry.
+- An unknown or unverifiable state is not evidence. Keep waiting, read output with `worker-read`, or ask
+  the operator. Never stop, abandon or restart a worker on a guess.
+- `observation.agentWait` set: the worker waits on a prompt only a person can answer. It is healthy. Tell
+  the operator; you may refuse the prompt with `deny`, never allow it.
+
+## Questions and escalations
+
+`check --wait` returns `question` and `escalation` messages along with `worker_done`.
+
+- Answer with `reply --id <msg_id> --body <text>` only when the answer is already in the approved plan.
+- Anything else (scope, design, credentials, permissions) goes to the operator. Mark the task `blocked`
+  meanwhile; independent tasks keep running.
+
+## Retries
+
+At most **3 attempts per task**, counting the first. Every retry gets a new request id (the attempt
+number is part of it) and the findings of the previous attempt.
+
+- **The worker failed** (its dispatch failed or it reported `failed`): `worker-start --task <task>
+  --retry-of <dispatch> --worktree path:<same worktree> --agent ... --model ... --retry-request <new id>`.
+  `--retry-of` does not inherit placement, so repeat the worktree and agent flags.
+- **The worker succeeded but QA or review rejected it:** after `task-update --status failed`, set the task
+  back with `task-update --status ready` and start it without `--retry-of`. Noted from earlier use (Orca
+  1.4.225), not covered by tests in this repository: `--retry-of` reopened only a failed dispatch.
+- Send the findings to the new worker: `send --to dispatch:<new dispatch> --subject "QA findings" --body
+  <failed checks>`.
+- After the third failed attempt: `task-update --status blocked --result <reason>`. Its dependents stay
+  blocked. Report it to the operator. Move its card to `blocked` with the reason in `result`
+  (`CONTRACT.md` in the `connectors/` folder at the root of the orca-orchestrator checkout).
+
+## Usage limit hit
+
+The worker's output (`worker-read`) shows the provider refusing for a usage limit, or the operator reports
+one:
+
+1. Block the executor until the date the provider gives. If any step fails, `executors.json` is left
+   as it was:
+   ```sh
+   python3 scripts/pick.py block --config executors.json --executor <id> --until YYYY-MM-DD > executors.next.json \
+     && python3 scripts/schema.py executors executors.next.json && mv executors.next.json executors.json
+   ```
+2. Retry the task: `pick.py executor` now returns the next executor on the ladder.
+3. A start that failed because of the limit is not the task's fault. Tell the operator in the report.
+
+Limit detection is not tested in this repository: confirm with the operator before blocking.
+
+## Orca refuses a call
+
+A refusal is Orca protecting the Run (task not startable, a circuit breaker, a bad state).
+
+- Do not repeat the same call. Orca records the refusal under its request id, so the same id returns the
+  same refusal.
+- Do not work around it. Never create a new Run or a new Task for the same work to dodge the breaker.
+- Stop, mark the task `blocked` (and its card, with the reason), and ask the operator. A refusal does not count as an attempt.
+
+## Coordinator restarted
+
+1. `run-current` shows the bound Run; if none, `run-use --id <run_id>`.
+2. Rebuild your view from Orca: `task-list --run <id> --json`, `gate-list --run <id> --json`,
+   `worker-list --run <id> --json`.
+3. Re-read the board; a card left in `doing` whose worker is gone leaves `doing` or is archived if abandoned.
+   Adopt live workers; never start a second one for the same task.
+4. Unread mail is still in the Run mailbox; `inbox --terminal run:<run_id> --limit <n> --full` shows mail
+   already read.
+5. Rebuild the accepted set from your report or the board cards. Re-run `verify.py` on any task whose
+   acceptance you cannot prove.

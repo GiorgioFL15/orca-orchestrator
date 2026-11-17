@@ -1,0 +1,20 @@
+{
+  "connector": "notion",
+  "board": {
+    "id": "<board-id>",
+    "name": "<board-name>"
+  },
+  "status_values": {
+    "todo": "<todo-value>",
+    "doing": "<doing-value>",
+    "done": "<done-value>",
+    "blocked": "<blocked-value>"
+  },
+  "fields": {
+    "key": "<task-id-property>",
+    "status": "<status-property>",
+    "executor": "<executor-property>",
+    "pr_link": "<pr-link-property>",
+    "result": "<result-property>"
+  }
+}
