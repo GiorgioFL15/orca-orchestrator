@@ -60,11 +60,13 @@ commit that branch was at when they started. Nothing is committed without the op
 5. **Create in Orca.** `run-create`, then one `task-create` per plan task in dependency order, with
    `--deps` and a `--retry-request` id you record first. For each task that has dependencies, create
    exactly one QA gate with `gate-create`. Keep the map plan id -> Orca task id, gate id.
-6. **Loop** until every task is accepted (a failed task is retried, never given up on), with at most the number of parallel workers the
-   operator agreed to:
+6. **Loop** until every task is accepted (a failed task is retried, never given up on). There is no fixed worker count: start as many ready
+   tasks as the machine takes, and cap it only if the plan sets a number in `max_parallel`:
    1. `python3 scripts/pick.py ready --plan plan.json --accepted <ids> --active-paths <paths>` (both
       comma-separated; active paths are the `touch_paths` of tasks started and not yet accepted). Skip ids
-      already running. Confirm every dependency of the pick is accepted by you.
+      already running. Confirm every dependency of the pick is accepted by you. Before each start run
+      `python3 scripts/capacity.py`: `ok: false` means wait for a worker to finish; `ok: null` (platform not
+      measured) means use `max_parallel` as the cap, or ask the operator for a number.
    2. `python3 scripts/pick.py executor --plan plan.json --task <id> --config executors.json [--failures <executor ids, one per failed attempt>]`. An
       executor `claude:sonnet` starts with `--agent claude --model sonnet`. `none` means no executor fits
       (all out for a usage limit): ask the operator, and retry when one returns.

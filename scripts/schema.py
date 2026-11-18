@@ -45,6 +45,9 @@ def validate_plan(plan):
     for k in ("id", "title"):
         if not isinstance(plan.get(k), str) or not plan[k]:
             errs.append(f"plan.{k} must be a non-empty string")
+    mp = plan.get("max_parallel", "auto")
+    if mp != "auto" and not (isinstance(mp, int) and not isinstance(mp, bool) and mp >= 1):
+        errs.append('plan.max_parallel must be "auto" or a whole number, 1 or more')
     if "monitor_minutes" in plan:
         e = _minutes_error("plan", plan["monitor_minutes"])
         if e:
