@@ -146,8 +146,10 @@ def _check_secrets(wt, base):
 
 
 def _run_check(wt, c):
+    # no .pyc: a check must not leave untracked files that fail the next verify of the same worktree
     p = subprocess.Popen(["/bin/sh", "-c", c["cmd"]], cwd=wt, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
-                         stderr=subprocess.PIPE, start_new_session=True)
+                         stderr=subprocess.PIPE, start_new_session=True,
+                         env={**os.environ, "PYTHONDONTWRITEBYTECODE": "1"})
     try:
         out, err = p.communicate(timeout=c.get("timeout_s", 300))
     except subprocess.TimeoutExpired:

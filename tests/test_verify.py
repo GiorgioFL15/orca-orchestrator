@@ -178,6 +178,12 @@ class VerifyTest(unittest.TestCase):
         self.assertFalse(c["passed"])
         self.assertEqual(c["detail"], "timeout")
 
+    def test_checks_leave_no_bytecode_behind(self):
+        write(self.wt, "m.py", "X = 1\n")
+        c = self.by_name(self.run_v({"checks": [{"name": "imp", "cmd": f"'{sys.executable}' -c 'import m'"}]}), "imp")
+        self.assertTrue(c["passed"], c)
+        self.assertFalse(os.path.exists(os.path.join(self.wt, "__pycache__")))
+
     def test_hunk_content_looking_like_header_cannot_hide_secrets(self):
         write(self.wt, "src/a.txt", "one\n++ /dev/null\nkey: " + AWS + "\n")
         c = self.by_name(self.run_v(), "secret_scan")
