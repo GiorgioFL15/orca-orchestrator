@@ -10,6 +10,8 @@ skill is the method on top of it. You plan, dispatch and verify. Workers edit th
 
 Run the scripts from the root of the orca-orchestrator checkout. Every `orca orchestration` command
 named here was checked against `--help` on the Orca version pinned in [orca-commands.md](reference/orca-commands.md).
+Run `orca --version` first: when it differs from the pin, read `--help` before trusting a flag or an output
+field, because response shapes have changed between versions.
 
 ## Ground rules
 
@@ -25,8 +27,8 @@ named here was checked against `--help` on the Orca version pinned in [orca-comm
 
 ## Accepted limit (v1)
 
-There is no queue script in v1, so keeping the queue full is a known limit: refilling a free slot at
-once depends on the coordinator following this skill. What makes acceptance independent of the worker's
+There is no driver that runs the loop for you in v1, so keeping the queue full is a known limit: refilling
+a free slot at once depends on the coordinator following this skill. What makes acceptance independent of the worker's
 own report is the QA scripts (`scripts/verify.py`), not the coordinator's memory.
 
 ## Dependencies are ordering only
@@ -34,8 +36,8 @@ own report is the QA scripts (`scripts/verify.py`), not the coordinator's memory
 By default a dependency is ordering only: the dependent starts after its dependencies are accepted, from
 the same base branch, so it must not need their files (workers never commit; accepted work stays in its
 worktree). When a dependent needs a predecessor's files, the operator authorizes an integration branch:
-after each such task is accepted, an operator-approved step commits its accepted changes onto that
-branch, which dependents then get as `--base-branch` in `worker-start`; their `verify.py --base` is the
+after each such task is accepted, an operator-approved step (`scripts/integrate.py`) commits its accepted
+changes onto that branch, which dependents then get as `--base-branch` in `worker-start`; their `verify.py --base` is the
 commit that branch was at when they started. Nothing is committed without the operator's authorization.
 
 ## Method
@@ -62,9 +64,10 @@ commit that branch was at when they started. Nothing is committed without the op
    exactly one QA gate with `gate-create`. Keep the map plan id -> Orca task id, gate id.
 6. **Loop** until every task is accepted (a failed task is retried, never given up on). There is no fixed worker count: start as many ready
    tasks as the machine takes, and cap it only if the plan sets a number in `max_parallel`:
-   1. `python3 scripts/pick.py ready --plan plan.json --accepted <ids> --active-paths <paths>` (both
-      comma-separated; active paths are the `touch_paths` of tasks started and not yet accepted). Skip ids
-      already running. Confirm every dependency of the pick is accepted by you. Before each start run
+   1. `python3 scripts/pick.py ready --plan plan.json --accepted <ids> --active <ids>` (comma-separated;
+      active = started and not yet accepted, **including a task QA accepted that still waits for its review**,
+      so it is never started twice). `exclusive: true` tasks start only when nothing else is active.
+      Confirm every dependency of the pick is accepted by you. Before each start run
       `python3 scripts/capacity.py`: `ok: false` means wait for a worker to finish; `ok: null` (platform not
       measured) means use `max_parallel` as the cap, or ask the operator for a number.
    2. `python3 scripts/pick.py executor --plan plan.json --task <id> --config executors.json [--failures <executor ids, one per failed attempt>]`. An
@@ -78,7 +81,8 @@ commit that branch was at when they started. Nothing is committed without the op
    5. On `worker_done`: run `scripts/verify.py` on that worktree ([qa-and-review.md](reference/qa-and-review.md)).
    6. Pass: mark it accepted (high risk: after its review passes) and resolve a dependent's gate with
       `gate-resolve` only when all of that dependent's dependencies are accepted. Fail: `task-update
-      --status failed` with the reason and retry on the next attempt, with no cap ([recovery.md](reference/recovery.md)).
+      --status failed` with the reason and retry, with no cap: `scripts/retry.py` picks the failures to pass to
+      `pick.py executor`, writes the retry brief and says when to pause ([recovery.md](reference/recovery.md)).
        Cards (`connectors/CONTRACT.md` in the checkout): accepted -> `done` with `pr_link`/`result` when
        authorized; failure or worker exit -> stays `doing` with the attempt count and the reason in `result`; `blocked`
        only while it waits for the operator; abandoned task -> `archive_card`.
@@ -87,7 +91,7 @@ commit that branch was at when they started. Nothing is committed without the op
    8. **Monitor.** Every task has a watch interval (`monitor_minutes`, default 5). Whenever one is due,
       run the monitor pass of [monitor.md](reference/monitor.md): it tells you which workers are working,
       stuck or waiting for an answer, and what to do about each. Use the time it prints as the
-      `--timeout-ms` of the next `check --wait`.
+      `--timeout-ms` of the next `check --wait`. `python3 scripts/status.py` prints the plan at a glance.
 7. **Review.** A `risk: high` task gets a read-only review task in its worktree before it counts as
    accepted; `scripts/fingerprint.py` must print the same digest before and after. Dependents wait for it.
 8. **Close.** Report per task: status, executor, attempts, QA result, review, worktree. Settle the cards.
@@ -115,3 +119,4 @@ Limit detection is not tested in this repository: confirm with the operator befo
 - [qa-and-review.md](reference/qa-and-review.md) - acceptance checks and the high-risk review.
 - [recovery.md](reference/recovery.md) - lost responses, dead workers, limits, refusals, retries.
 - [monitor.md](reference/monitor.md) - the watchdog pass: working, stuck or waiting, and what to do.
+- Scripts without a doc of their own: `scripts/integrate.py`, `scripts/retry.py`, `scripts/status.py` (header of each file).

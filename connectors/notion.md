@@ -30,6 +30,11 @@ Save the answers to `.orca-orchestrator/board.json` (shape in `board.example.jso
 - `update_card`: update only the mapped properties of the page found by key.
 - `archive_card`: archive the page found by key.
 
+## Known pitfall
+
+A card created with a date range may keep only the start date. After `create_card`, read the page back and
+`update_card` the end date if it is missing; the operator should not discover it later.
+
 ## Safety
 
 - Upsert by key: query the named database with an equals filter on the key property (the Notion query tool or the API; not semantic search). Zero hits: create. One hit: update. More than one: stop and ask the operator.

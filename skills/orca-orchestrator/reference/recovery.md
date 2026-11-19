@@ -55,9 +55,29 @@ asks the operator when the same task keeps failing, but the retrying does not st
   1.4.225), not covered by tests in this repository: `--retry-of` reopened only a failed dispatch.
 - Send the findings to the new worker: `send --to dispatch:<new dispatch> --subject "QA findings" --body
   <failed checks>`.
+- **Safeguards against a blind loop** (`python3 scripts/retry.py next --attempts attempts.json`, one record
+  per finished attempt: executor, outcome `qa_failed`/`exited`/`limit`, the `verify.py` verdict):
+  the same failure twice in a row wears the executor out at once, so the next attempt climbs the ladder;
+  after three workers in a row that exit without reporting, it returns `pause: true` (that is the operator's
+  problem, not the task's: tell them, show `worker-read` of the last one, and clear those records when
+  they have dealt with it); the same failure three or more times raises an `alert` you show the operator;
+  and the plan may set `max_attempts` as a last-resort pause. There is none by default.
+- Build every retry brief with `python3 scripts/retry.py brief --plan plan.json --task <id> --verdict
+  verdict.json --attempt <n>`: it names exactly what failed and orders the worker to run the task's own
+  commands before reporting done. Send it as the findings above. If retried workers die at start, the cause
+  is not known: read `worker-read` and `worker-show` of the dead one and tell the operator what you see.
 - A failure never ends in `blocked`. Its dependents keep waiting. The card stays `doing`, with the attempt
   count and the last findings in `result` (`CONTRACT.md` in the `connectors/` folder at the root of the
   orca-orchestrator checkout).
+
+## A worker stopped to ask for a decision
+
+A worker that stops with a question (for example, its brief forbids a file and the dependency it needs is
+not available yet) is healthy, not failed. Answer through the mailbox (`reply --id <msg> --body ...`) when
+the approved plan already says how; otherwise ask the operator. If it already ended with `stopped_for_decision`:
+record the answer in the task (the plan's `change`, or a note the operator approves), `task-update --status
+failed` with the question as the reason, then retry it as a new attempt whose brief carries the answer. The
+brief of every task must say: when blocked by something outside your task, stop and ask, do not work around it.
 
 ## Usage limit hit
 

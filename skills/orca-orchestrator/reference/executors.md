@@ -62,6 +62,14 @@ Workers must be able to run without stopping at permission prompts that nobody a
 agent's launch options in Orca before a real run. A worker parked on a prompt shows `observation.agentWait`
 in `worker-show`; only a person can allow that prompt.
 
+## A model the account does not accept
+
+A provider can list a model its administrator blocks; it shows only when a worker starts, and the worker may
+sit with its brief unsent. Before adding an unproven model to the ladder, run one trivial task on it (it costs
+one paid call: ask the operator first) and add the model only if that worker answers. If a started worker sits
+idle with the brief pasted but not sent, read its terminal with `worker-read`: a "model blocked" line means
+block that executor in the config ([below](#usage-limits)) and retry on the next one.
+
 ## Usage limits
 
 A usage limit is detected from a real worker failure (the provider's refusal text in `worker-read`) or

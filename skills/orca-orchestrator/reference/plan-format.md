@@ -31,6 +31,11 @@ as many ready tasks as `scripts/capacity.py` says the machine takes; a number is
 `monitor_minutes` (whole minutes, 1 or more) on a task sets how often the monitor
 checks it; on the plan it is the default for every task; without both it is 5. See [monitor.md](monitor.md).
 
+Also optional: on a task, `exclusive: true` (runs only when nothing else is active; later tasks wait for it);
+on the plan, `forbidden_resources` (list of strings, such as local ports or services other projects use; the
+retry brief repeats them and the initial brief must too) and `max_attempts` (a last-resort pause; none by
+default). Give every worker its own port for any local test service and say so in its brief.
+
 ## Rules
 
 - Two tasks that can run at the same time (neither depends on the other, directly or not) must not share
@@ -60,6 +65,17 @@ authorize an **integration branch** at approval time. Then:
 
 Nothing is committed to any branch without the operator's authorization. In `templates/plan.json`, `T-2`
 needs `T-1`'s parser, so it is an example of a task that runs on an integration branch.
+
+## Promises about dependencies
+
+QA checks what you ask it to. If a task must change a dependency version or a config key, write that as a
+`checks` command (for example `grep -q '"some-package": "1.2.3"' package.json`) so a worker cannot pass by
+mocking around it. Say in the `change` text what must change; do not trust the worker's report of it.
+
+## Task states the coordinator tracks
+
+`not started`, `active` (started, not accepted) and `accepted`. A high-risk task QA accepted but whose review
+has not finished is still **active**: pass it in `pick.py ready --active` so it is not dispatched again.
 
 ## Marking complexity and risk
 

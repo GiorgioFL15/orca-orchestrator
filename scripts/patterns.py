@@ -14,7 +14,20 @@ SECRET_PATTERNS = [
         r"(?i)(?<![\w.-])[\w.-]{0,128}(?:secret|token|passw(?:or)?d|api[_-]?key|private[_-]?key)"
         r"[\w.-]{0,128}\s*[:=]\s*" + _VALUE)),
 ]
-_PLACEHOLDER_WORDS = ("example", "changeme", "xxxx", "your-", "your_", "placeholder", "dummy", "${", "{{")
+# one line per pattern for the QA message: the rule that fired and the usual fix
+RULES = {
+    "private_key": "a private key block. Remove it; never commit key material",
+    "aws_key": "an AWS access key id. Remove it and read credentials from the environment",
+    "github_token": "a GitHub token. Remove it and read it from the environment",
+    "slack_token": "a Slack token. Remove it and read it from the environment",
+    "notion_token": "a Notion token. Remove it and read it from the environment",
+    "anthropic_key": "an Anthropic API key. Remove it and read it from the environment",
+    "openai_key": "an OpenAI-style API key. Remove it and read it from the environment",
+    "generic_secret": "a literal value assigned to a name containing secret, token, password, api key or "
+                      "private key. Read it from the environment, or in tests and examples use an obvious "
+                      "placeholder such as <value> or changeme",
+}
+_PLACEHOLDER_WORDS =("example", "changeme", "xxxx", "your-", "your_", "placeholder", "dummy", "${", "{{")
 
 
 def is_placeholder(value: str) -> bool:

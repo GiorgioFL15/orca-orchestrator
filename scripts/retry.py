@@ -1,0 +1,112 @@
+"""Retry decisions and the retry brief. Stdlib only. This script decides; it never calls Orca.
+
+A failed task is retried without a cap. Three safeguards keep that from becoming a blind loop:
+the same failure twice in a row moves the task up the ladder at once; workers that keep dying at start
+pause the task for the operator; and an optional plan `max_attempts` is a last-resort pause.
+
+  python3 scripts/retry.py next --attempts attempts.json [--max-attempts N]
+  python3 scripts/retry.py brief --plan plan.json --task T-1 --verdict verdict.json --attempt 2
+
+attempts.json is one record per finished attempt, oldest first:
+  {"executor": "claude:haiku", "outcome": "qa_failed", "verdict": <verify.py output>}
+`outcome` is `qa_failed`, `exited` (the worker ended without reporting done, or died at start) or `limit`
+(a usage limit: not the task's fault, never counted).
+"""
+import argparse
+import hashlib
+import json
+import os
+import re
+import sys
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from pick import FAILS_PER_EXECUTOR  # noqa: E402
+
+SAME_FAILURE = 2   # identical failures in a row before the executor counts as worn out
+DYING_STREAK = 3   # workers in a row that exited without reporting
+ALERT_STREAK = 3   # identical failures in a row that deserve the operator's attention
+
+
+def signature(attempt):
+    """Hash of what failed, ignoring numbers (timings, line numbers). None when there is nothing to compare."""
+    checks = (attempt.get("verdict") or {}).get("checks") or []
+    failed = sorted((c["name"], re.sub(r"[\d\s]+", "", c.get("detail", ""))[:200]) for c in checks if not c["passed"])
+    return hashlib.sha256(json.dumps(failed).encode()).hexdigest()[:12] if failed else None
+
+
+def _trailing(items, same):
+    n = 0
+    for x in reversed(items):
+        if not same(x):
+            break
+        n += 1
+    return n
+
+
+def decide(attempts, max_attempts=None):
+    counted = [a for a in attempts if a.get("outcome") != "limit"]
+    failures = [a["executor"] for a in counted]
+    sigs = [signature(a) for a in counted]
+    last = sigs[-1] if sigs else None
+    same = _trailing(sigs, lambda s: s is not None and s == last)
+    if same >= SAME_FAILURE:  # the same failure again: this executor will not fix it
+        ex = counted[-1]["executor"]
+        failures += [ex] * max(0, FAILS_PER_EXECUTOR - failures.count(ex))
+    dying = _trailing(counted, lambda a: a.get("outcome") == "exited")
+    pause, reason = False, ""
+    if dying >= DYING_STREAK:
+        pause, reason = True, f"{dying} workers in a row exited without reporting: the operator must look"
+    elif max_attempts and len(counted) >= max_attempts:
+        pause, reason = True, f"the plan's last-resort limit of {max_attempts} attempts is reached"
+    alert = reason or (f"the same failure {same} times in a row" if same >= ALERT_STREAK else "")
+    return {"failures": ",".join(failures), "attempt": len(counted) + 1, "pause": pause,
+            "reason": reason, "alert": alert}
+
+
+def brief(task, verdict, attempt, forbidden_resources=()):
+    failed = [c for c in (verdict or {}).get("checks", []) if not c["passed"]]
+    lines = [f"Attempt {attempt} of task {task['id']}. The previous attempt failed these checks:"]
+    lines += [f"- {c['name']}: {c['detail']}" for c in failed] or ["- (no QA verdict: the worker ended without reporting)"]
+    lines += ["", "Fix exactly that. Before you report done, run these from the worktree root and confirm each "
+              "exits 0:"]
+    cmds = [c if isinstance(c, str) else c["cmd"] for c in task.get("checks", [])]
+    lines += [f"  {c}" for c in cmds] or ["  (the task has no commands)"]
+    lines += ["", "Change only: " + ", ".join(task["touch_paths"]) + ". Do not commit or push."]
+    if forbidden_resources:
+        lines.append("Do not touch: " + ", ".join(forbidden_resources) + ".")
+    return "\n".join(lines)
+
+
+def _load(p):
+    with open(p, encoding="utf-8") as f:
+        return json.load(f)
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(prog="retry")
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    n = sub.add_parser("next")
+    n.add_argument("--attempts", required=True)
+    n.add_argument("--max-attempts", type=int)
+    b = sub.add_parser("brief")
+    b.add_argument("--plan", required=True)
+    b.add_argument("--task", required=True)
+    b.add_argument("--verdict")
+    b.add_argument("--attempt", type=int, required=True)
+    a = ap.parse_args(argv)
+    try:
+        if a.cmd == "next":
+            print(json.dumps(decide(_load(a.attempts), a.max_attempts), indent=2))
+        else:
+            plan = _load(a.plan)
+            task = next(t for t in plan["tasks"] if t["id"] == a.task)
+            print(brief(task, _load(a.verdict) if a.verdict else None, a.attempt,
+                        plan.get("forbidden_resources", [])))
+    except (OSError, ValueError, KeyError, TypeError, StopIteration) as ex:
+        print(f"error: {ex!r}", file=sys.stderr)
+        return 2
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

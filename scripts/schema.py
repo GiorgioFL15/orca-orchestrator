@@ -52,6 +52,12 @@ def validate_plan(plan):
         e = _minutes_error("plan", plan["monitor_minutes"])
         if e:
             errs.append(e)
+    ma = plan.get("max_attempts")
+    if "max_attempts" in plan and not (isinstance(ma, int) and not isinstance(ma, bool) and ma >= 1):
+        errs.append("plan.max_attempts must be a whole number, 1 or more (a last-resort pause; none by default)")
+    fr = plan.get("forbidden_resources", [])
+    if not (isinstance(fr, list) and all(isinstance(x, str) and x for x in fr)):
+        errs.append("plan.forbidden_resources must be a list of non-empty strings")
     tasks = plan.get("tasks")
     if not isinstance(tasks, list) or not tasks:
         return errs + ["plan.tasks must be a non-empty list"]
@@ -71,6 +77,8 @@ def validate_plan(plan):
             e = _minutes_error(tid, t["monitor_minutes"])
             if e:
                 errs.append(e)
+        if "exclusive" in t and not isinstance(t["exclusive"], bool):
+            errs.append(f"{tid}: exclusive must be true or false")
         for f in LISTS:
             if f in t and not (isinstance(t[f], list) and all(isinstance(x, str) for x in t[f])):
                 errs.append(f"{tid}: {f} must be a list of strings")

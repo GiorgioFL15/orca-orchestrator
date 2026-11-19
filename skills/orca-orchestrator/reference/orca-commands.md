@@ -12,6 +12,11 @@ created with `--deps` started `pending` and became `ready` after its gate was re
 gate-released-early behavior and request-show were not exercised. See
 `docs/evidence/real-run-2026-11-17.md`.
 
+Response shapes have changed between versions (the run object returned flat, `worker-start` without
+`effects`, renamed list fields). Read what you need defensively: the worktree path comes from `worker-show`
+(its workspace) or `orca worktree list`, never from one field of `worker-start`. Check `orca --version`
+against the pin before a run.
+
 ## Two rules the commands do not enforce for you
 
 - **Dependencies are re-checked before each dispatch.** A task waits for its `--deps` and for its gates,

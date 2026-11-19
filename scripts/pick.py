@@ -56,11 +56,23 @@ def paths_overlap(a, b):
     return fnmatch.fnmatch(a, b) or fnmatch.fnmatch(b, a)
 
 
-def ready_tasks(plan, accepted, active_paths):
-    busy, out = set(active_paths), []
+def ready_tasks(plan, accepted, active_paths, active=()):
+    """Ids that can start now. `active` are tasks started and not yet accepted, including one accepted by
+    QA that still waits for its review: never started twice, and their paths stay busy. An `exclusive` task
+    starts only when nothing else is active, and holds back the tasks after it until it has run."""
+    by_id = {t["id"]: t for t in plan["tasks"]}
+    live = [by_id[i] for i in active if i in by_id]
+    if any(t.get("exclusive") for t in live):
+        return []
+    busy = set(active_paths) | {p for t in live for p in t["touch_paths"]}
+    out = []
     for t in plan["tasks"]:
-        if t["id"] in accepted or not all(d in accepted for d in t["deps"]):
+        if t["id"] in accepted or t["id"] in active or not all(d in accepted for d in t["deps"]):
             continue
+        if t.get("exclusive"):
+            if not (out or busy or active):
+                out.append(t["id"])
+            break  # not yet alone: start nothing after it, so it cannot be starved
         if any(paths_overlap(p, q) for p in t["touch_paths"] for q in busy):
             continue
         out.append(t["id"])
@@ -98,6 +110,7 @@ def main(argv=None):
     r.add_argument("--plan", required=True)
     r.add_argument("--accepted", default="")
     r.add_argument("--active-paths", default="")
+    r.add_argument("--active", default="", help="task ids started and not yet accepted (awaiting review too)")
     b = sub.add_parser("block")
     b.add_argument("--config", required=True)
     b.add_argument("--executor", required=True)
@@ -109,7 +122,7 @@ def main(argv=None):
         print(pick_executor(task, _load(a.config), datetime.now(timezone.utc),
                             {x: failed.count(x) for x in set(failed)}) or "none")
     elif a.cmd == "ready":
-        print("\n".join(ready_tasks(_load(a.plan), _csv(a.accepted), _csv(a.active_paths))))
+        print("\n".join(ready_tasks(_load(a.plan), _csv(a.accepted), _csv(a.active_paths), _csv(a.active))))
     else:
         try:
             date.fromisoformat(a.until)  # the rule schema.validate_executors applies to blocked_until

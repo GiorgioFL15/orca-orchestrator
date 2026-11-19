@@ -68,6 +68,21 @@ the same OS user can also edit this checkout. Isolate workers if that is in your
 the worktree's `.git` file and the repository's git directory read-only to workers: a worker that can
 rewrite them can make verify pass.
 
+## What the messages and defaults mean
+
+- Every scope and secret failure says the rule that fired and the usual fix, so the retry does not repeat
+  the same approach. Only the exit code of a check decides pass or fail; the printed tail is for reading, and
+  text from a test runner is never evidence (output may be truncated or rewritten by the environment). When a
+  runner can write a structured report, make the check read it and exit non-zero on failure.
+- Forbidden paths default to `.git/`, `.env` and `.env.*` at any depth. `.env.example`, `.env.sample` and
+  `.env.template` are allowed by default as scaffold files. Change both lists with `--forbidden` and `--allow`.
+- A security scanner that needs a normal checkout can fail inside a worktree, where `.git` is a file. Run it
+  from the main checkout on the accepted files, or use the package manager's own audit; do not skip it.
+- The repository's own commit hooks may run a full suite that needs services the worktree does not have.
+  `scripts/integrate.py` commits with `--no-verify`, and only after `verify.py` passed on that worktree: the
+  verified checks are the evidence, so record the passing verdict with the commit. Never use it without
+  the operator's authorization to commit.
+
 ## After the verdict
 
 - **Pass, low or medium risk:** the task is accepted. Move its card to `done` (`CONTRACT.md` in the
@@ -76,7 +91,10 @@ rewrite them can make verify pass.
 - **Pass, high risk:** start the review below. Dependents keep waiting.
 - **A dependent needs this task's files:** before it starts, the operator-approved step commits this
   task's accepted changes onto the integration branch (see "Dependencies are ordering only" in
-  [SKILL.md](../SKILL.md)). Without the operator's authorization nothing is committed.
+  [SKILL.md](../SKILL.md)): `python3 scripts/integrate.py --worktree <path> --branch <integration branch>
+  --message <text>`. It prints `{ok, commit, ...}`; `commit` is the dependents' `--base-branch` tip. On a
+  conflict it leaves the branch as it was (`ok: false`, the files in `conflicts`): ask the operator. The branch
+  must not be checked out anywhere. Without the operator's authorization nothing is committed.
 - **Fail:** `task-update --id <task> --status failed --result "<failed checks>"`, then retry with the
   findings ([recovery.md](recovery.md)). There is no cap: it is retried until it passes. Its card stays `doing`
   with the attempt count and the reason in `result`.

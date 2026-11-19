@@ -384,6 +384,30 @@ class VerifyTest(unittest.TestCase):
         self.assertFalse(c["passed"])
         self.assertIn("src/a.txt:2", c["detail"])
 
+    def test_env_files_are_forbidden_but_scaffold_files_are_not(self):
+        forbidden = verify_mod.DEFAULT_FORBIDDEN.split(",")
+        allow = set(verify_mod.DEFAULT_ALLOW.split(","))
+        for rel in (".env", ".env.local", ".env.production", "src/.env", "src/.env.local"):
+            write(self.wt, rel, "A=1\n")
+        for rel in (".env.example", "src/.env.sample", ".env.template"):
+            write(self.wt, rel, "A=\n")
+        r = verify(self.wt, {"touch_paths": ["src/", ".env", ".env.*", ".env.example", ".env.template"],
+                             "checks": []}, self.base, forbidden, allow)
+        detail = self.by_name(r, "scope")["detail"]
+        for rel in (".env", ".env.local", ".env.production", "src/.env", "src/.env.local"):
+            self.assertIn(rel, detail.split(" (rule")[0].replace("out of scope: ", "").split(", "))
+        for rel in (".env.example", "src/.env.sample", ".env.template"):
+            self.assertNotIn(rel, detail.split(" (rule")[0].replace("out of scope: ", "").split(", "))
+
+    def test_failure_messages_state_the_rule(self):
+        write(self.wt, "outside/x.txt", "x\n")
+        write(self.wt, "src/cfg.py", 'api_secret = "' + "Zq9" * 5 + '"\n')
+        r = self.run_v()
+        self.assertIn("rule: only the plan's touch_paths may change", self.by_name(r, "scope")["detail"])
+        detail = self.by_name(r, "secret_scan")["detail"]
+        self.assertIn("generic_secret is a literal value assigned to a name containing secret", detail)
+        self.assertNotIn("Zq9" * 5, detail)
+
 
 if __name__ == "__main__":
     unittest.main()

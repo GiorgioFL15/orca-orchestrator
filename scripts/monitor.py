@@ -32,6 +32,8 @@ def _act(item, verdict, action, reason, **extra):
 def _judge(item, e):
     """One due check of one worker. Updates entry e in place and returns an action."""
     out = item.get("output") or ""
+    if item["state"] == "queued":  # not started yet, held back by the machine: a wait, never a failure
+        return _act(item, "waiting_capacity", "none", "waiting for capacity (memory); not a failure")
     if item["state"] in ("exited", "failed"):
         e.update(quiet=0, nudged=False, digest=None, q_id=None, escalated=False)
         if LIMIT.search(out):
@@ -85,7 +87,12 @@ def tick(plan, snapshot, state, now):
             new[tid] = e
             left = every - age
         else:
-            actions.append(_judge(item, e))
+            before = e.get("digest")
+            act = _judge(item, e)
+            actions.append(act)
+            e["verdict"] = act["verdict"]
+            if e.get("digest") not in (None, before):
+                e["changed_at"] = now.isoformat()  # lets status.py say how long a worker has been silent
             e["last_check"] = now.isoformat()
             new[tid] = e
             left = every

@@ -92,12 +92,13 @@ The toy run needs no board: with none, the skill skips the card steps.
 | Parallel dispatch, verify failure and retry with real workers | Recorded on 2026-11-18: 4 independent tasks started together (2 Cursor, 2 Claude), 3 failed `verify.py` and were retried, all 4 accepted. Found and fixed a verify defect (bytecode left behind) | [docs/evidence/real-run-2026-11-18-parallel.md](docs/evidence/real-run-2026-11-18-parallel.md) |
 | Usage-limit fallback, high-risk review and integration branch with real workers | not yet recorded | Unit tests and `tests/test_flow.py` only |
 | Capacity check (`scripts/capacity.py`) | Parsers and the decision rule unit-tested; read live on macOS once. The 15% free-memory default is a guess, not measured against real parallel runs. Linux parsing is tested on a sample only; Windows is not measured | `tests/test_capacity.py` |
+| Retry safeguards, `exclusive` and active tasks, `integrate.py`, `status.py`, QA rule messages, `.env*` rules, queued workers | Unit tests only (`integrate.py` against real git repositories). Not run with real workers | `tests/test_feedback_round.py`, `tests/test_verify.py` |
 | Monitor (`scripts/monitor.py`) | Unit tests of the stuck, question, exit and interval rules. One pass over three real workers saw only `working`; the other cases are not seen with real workers | `tests/test_monitor.py`, `reference/monitor.md` |
 | Platform | Built to run anywhere Python 3.12+, git and a POSIX shell run | The suite passes on macOS and on Linux (Python 3.12 and 3.13, in Docker). Windows: not tested; `verify.py` runs checks through `/bin/sh`, so use WSL or Git Bash |
 
 ## Known limits
 
-- **Queue refill.** There is no queue script in v1: refilling a free slot at once depends on the
+- **Queue refill.** There is no driver script that runs the loop in v1: refilling a free slot at once depends on the
   coordinator following the skill. Acceptance does not; it rests on the QA scripts.
 - **Dependencies are ordering only.** A dependent starts after its dependencies are accepted, from the same
   base branch, without their files. When it needs them, the operator authorizes an integration branch.

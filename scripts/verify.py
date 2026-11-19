@@ -8,7 +8,7 @@ import subprocess
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from patterns import find_secrets, redact  # noqa: E402
+from patterns import RULES, find_secrets, redact  # noqa: E402
 from pick import paths_overlap  # noqa: E402
 from schema import valid_check  # noqa: E402
 
@@ -19,6 +19,9 @@ GIT_META = (".gitignore", ".gitattributes")  # compared lowercased: git reads .G
 CACHE_DIRS = {".pytest_cache", ".mypy_cache", ".venv", "venv", ".ruff_cache"}
 INVALID_CHECK = "invalid check: use a non-empty command string or an object with a non-empty cmd"
 INVALID_TOUCH = "touch_paths must be a list of non-empty strings"
+DEFAULT_FORBIDDEN = ".git/,.env,.env.*"  # a name without "/" also matches the file name at any depth
+DEFAULT_ALLOW = ".env.example,.env.sample,.env.template"  # scaffold files, never real env
+SCOPE_RULE = "rule: only the plan's touch_paths may change; remove these files, or ask the coordinator to widen the plan"
 # a worker can change the worktree's git config: no hook, untracked cache, replace ref or index write of theirs
 GIT_SAFE = ("-c", "core.fsmonitor=false", "-c", "core.untrackedCache=false")
 GIT_ENV = {"GIT_NO_REPLACE_OBJECTS": "1", "GIT_OPTIONAL_LOCKS": "0"}
@@ -132,17 +135,29 @@ def _in_touch(path, touch):
     return path == t or fnmatch.fnmatchcase(path, t) or (path.startswith(t + "/") and not any(c in t for c in "*?"))
 
 
-def _check_scope(wt, base, touch, forbidden):
+def _is_forbidden(path, forbidden, allow):
+    name = os.path.basename(path)
+    if name in allow and not path.startswith(".git/"):
+        return False
+    return any(paths_overlap(path, f) or ("/" not in f.rstrip("/") and fnmatch.fnmatchcase(name, f)) for f in forbidden)
+
+
+def _check_scope(wt, base, touch, forbidden, allow=()):
     if not isinstance(touch, list) or not all(isinstance(t, str) and t for t in touch):
         return False, INVALID_TOUCH
     bad = sorted(p for p in changed_paths(wt, base)
-                 if not any(_in_touch(p, t) for t in touch) or any(paths_overlap(p, f) for f in forbidden))
-    return not bad, redact("out of scope: " + ", ".join(bad)) if bad else "ok"
+                 if not any(_in_touch(p, t) for t in touch) or _is_forbidden(p, forbidden, allow))
+    return not bad, redact(f"out of scope: {', '.join(bad)} ({SCOPE_RULE})") if bad else "ok"
 
 
 def _check_secrets(wt, base):
-    hits = sorted({f"{p}:{n} ({', '.join(names)})" for p, n, t in added_lines(wt, base) if (names := find_secrets(t))})
-    return not hits, redact("secrets found: " + "; ".join(hits)) if hits else "ok"
+    found = [(p, n, names) for p, n, t in added_lines(wt, base) if (names := find_secrets(t))]
+    if not found:
+        return True, "ok"
+    hits = sorted({f"{p}:{n} ({', '.join(names)})" for p, n, names in found})
+    rules = sorted({name for _, _, names in found for name in names})
+    return False, redact("secrets found: " + "; ".join(hits)
+                         + " (rule: " + "; ".join(f"{r} is {RULES[r]}" for r in rules) + ")")
 
 
 def _run_check(wt, c):
@@ -160,9 +175,9 @@ def _run_check(wt, c):
     return p.returncode == 0, "ok" if p.returncode == 0 else f"exit {p.returncode}: {tail}"
 
 
-def verify(worktree, task, base_ref, forbidden):
+def verify(worktree, task, base_ref, forbidden, allow=()):
     steps = [("git_integrity", True, lambda: _check_git_integrity(worktree, base_ref)),
-             ("scope", True, lambda: _check_scope(worktree, base_ref, task["touch_paths"], forbidden)),
+             ("scope", True, lambda: _check_scope(worktree, base_ref, task["touch_paths"], forbidden, allow)),
              ("secret_scan", True, lambda: _check_secrets(worktree, base_ref))]
     raw = task.get("checks", [])
     for i, c in enumerate(raw if isinstance(raw, list) else [raw]):
@@ -187,11 +202,13 @@ def main(argv=None):
     ap.add_argument("--worktree", required=True)
     ap.add_argument("--task", required=True)
     ap.add_argument("--base", required=True)
-    ap.add_argument("--forbidden", default=".git/,.env")
+    ap.add_argument("--forbidden", default=DEFAULT_FORBIDDEN)
+    ap.add_argument("--allow", default=DEFAULT_ALLOW, help="file names exempt from --forbidden")
     a = ap.parse_args(argv)
     with open(a.task) as f:
         task = json.load(f)
-    r = verify(a.worktree, task, a.base, [x for x in a.forbidden.split(",") if x])
+    r = verify(a.worktree, task, a.base, [x for x in a.forbidden.split(",") if x],
+               {x for x in a.allow.split(",") if x})
     print(json.dumps(r, indent=2))
     return 0 if r["passed"] else 1
 

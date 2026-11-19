@@ -21,7 +21,8 @@ for the next due time by passing the printed `next_check_s` (times 1000) as `--t
      "output": "<tail of worker-read>", "agent_wait": false,
      "question": {"id": "<msg id>", "text": "<the question>"}}]
    ```
-   `state` is `running`, or `exited`/`failed` when Orca shows the worker ended without `worker_done`.
+   `state` is `running`, or `exited`/`failed` when Orca shows the worker ended without `worker_done`, or
+   `queued` for a task you held back because `capacity.py` said `ok: false` (a wait, not a failure).
    `question` and `agent_wait` are optional.
 2. `python3 scripts/monitor.py tick --plan plan.json --snapshot .orca-orchestrator/snapshot.json --state .orca-orchestrator/monitor-state.json`
    prints `{"actions": [...], "next_check_s": n}`. The state file is git-ignored.
@@ -36,10 +37,18 @@ for the next due time by passing the printed `next_check_s` (times 1000) as `--t
 | `needs_answer` | `answer` | `reply` only if the approved plan already answers it. If it does not, do nothing now: the next pass escalates. |
 | `needs_answer` | `escalate` | Show the question to the operator; their answer goes back with `reply`. Never allow a permission prompt yourself; `deny` is allowed. |
 | `exited` | `retry` | The worker ended without `worker_done`: `task-update --status failed`, `worker-release`, retry with the next attempt. |
+| `waiting_capacity` | `none` | Queued for machine capacity. Say so in the report; it is not stuck and not failed. A review waiting for a slot counts too. |
 | `limit` | `block_executor` | Usage limit: block that executor ([SKILL.md](../SKILL.md)), then retry. Confirm with the operator first; detection is not tested. |
 
 `none` with "waiting for the operator" means the case was already escalated; do not repeat it. When a
 worker makes progress again, the script starts that task's checks from scratch.
+
+## Seeing it
+
+`python3 scripts/status.py --plan plan.json --accepted <ids> --review-pending <ids> --snapshot
+.orca-orchestrator/snapshot.json --state .orca-orchestrator/monitor-state.json` prints four groups (not
+started, in progress with how long each worker has been silent, done, attention). It reads the same files
+as the pass and never calls Orca.
 
 ## What it does not do
 
