@@ -25,7 +25,8 @@ An empty `check --wait` is a checkpoint, not a failure. After a few empty waits,
 `worker-show --dispatch <id> --json` and `worker-list --json`.
 
 - Declare it failed only with positive evidence from Orca that the worker exited or settled without
-  reporting. Then `task-update --status failed`, `worker-release`, and retry.
+  reporting. Then `worker-stop --dispatch <id>` first (Orca can refuse a retry with `task_not_startable` while
+  the dead dispatch still counts as active), `task-update --status failed`, `worker-release`, and retry.
 - An unknown or unverifiable state is not evidence. Keep waiting, read output with `worker-read`, or ask
   the operator. Never stop, abandon or restart a worker on a guess.
 - `observation.agentWait` set: the worker waits on a prompt only a person can answer. It is healthy. Tell

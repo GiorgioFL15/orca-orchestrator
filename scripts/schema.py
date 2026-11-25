@@ -77,8 +77,9 @@ def validate_plan(plan):
             e = _minutes_error(tid, t["monitor_minutes"])
             if e:
                 errs.append(e)
-        if "exclusive" in t and not isinstance(t["exclusive"], bool):
-            errs.append(f"{tid}: exclusive must be true or false")
+        for flag in ("exclusive", "end_to_end"):
+            if flag in t and not isinstance(t[flag], bool):
+                errs.append(f"{tid}: {flag} must be true or false")
         for f in LISTS:
             if f in t and not (isinstance(t[f], list) and all(isinstance(x, str) for x in t[f])):
                 errs.append(f"{tid}: {f} must be a list of strings")
@@ -124,6 +125,10 @@ def validate_plan(plan):
     if cyc:
         errs.append("dependency cycle among: " + ", ".join(n for n in deps if n in reach[n]))
         return errs
+    for tid, t in ids.items():  # the end-to-end task proves the whole: it must wait for every other task
+        missing = sorted(set(ids) - {tid} - reach[tid])
+        if t.get("end_to_end") is True and missing:
+            errs.append(f"{tid}: end_to_end must depend, directly or not, on every other task (missing: {', '.join(missing)})")
     order = list(ids)
     for i, a in enumerate(order):
         for b in order[i + 1:]:
@@ -135,6 +140,16 @@ def validate_plan(plan):
                 if common:
                     errs.append(f"touch_paths overlap between independent tasks {a} and {b}: {', '.join(common)}")
     return errs
+
+
+def plan_warnings(plan):
+    """Advice that does not make a plan invalid. A green QA per task does not prove the assembled system."""
+    tasks = plan.get("tasks") if isinstance(plan, dict) else None
+    if isinstance(tasks, list) and len(tasks) >= 5 and not any(isinstance(t, dict) and t.get("end_to_end") is True
+                                                               for t in tasks):
+        return ["plan has 5 or more tasks and none is marked end_to_end: add a final task that exercises the "
+                "assembled system through its real path (see plan-format.md)"]
+    return []
 
 
 def validate_executors(cfg):
@@ -193,6 +208,9 @@ def main(argv=None) -> int:
         print("error: cannot read the file as JSON", file=sys.stderr)
         return 2
     errs = (validate_plan if a.kind == "plan" else validate_executors)(data)
+    if a.kind == "plan" and not errs:
+        for w in plan_warnings(data):
+            print("warning: " + w, file=sys.stderr)
     print("\n".join(errs) if errs else "ok")
     return 1 if errs else 0
 

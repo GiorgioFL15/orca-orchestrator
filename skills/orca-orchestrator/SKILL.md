@@ -62,7 +62,7 @@ commit that branch was at when they started. Nothing is committed without the op
 5. **Create in Orca.** `run-create`, then one `task-create` per plan task in dependency order, with
    `--deps` and a `--retry-request` id you record first. For each task that has dependencies, create
    exactly one QA gate with `gate-create`. Keep the map plan id -> Orca task id, gate id.
-6. **Loop** until every task is accepted (a failed task is retried, never given up on). There is no fixed worker count: start as many ready
+6. **Loop** ([loop.md](reference/loop.md): `lock.py`, `step.py`, `ledger.py`) until every task is accepted (a failed task is retried, never given up on). There is no fixed worker count: start as many ready
    tasks as the machine takes, and cap it only if the plan sets a number in `max_parallel`:
    1. `python3 scripts/pick.py ready --plan plan.json --accepted <ids> --active <ids>` (comma-separated;
       active = started and not yet accepted, **including a task QA accepted that still waits for its review**,
@@ -119,4 +119,5 @@ Limit detection is not tested in this repository: confirm with the operator befo
 - [qa-and-review.md](reference/qa-and-review.md) - acceptance checks and the high-risk review.
 - [recovery.md](reference/recovery.md) - lost responses, dead workers, limits, refusals, retries.
 - [monitor.md](reference/monitor.md) - the watchdog pass: working, stuck or waiting, and what to do.
+- [loop.md](reference/loop.md) - the loop: one instance (`lock.py`), the decisions (`step.py`), the record (`ledger.py`).
 - Scripts without a doc of their own: `scripts/integrate.py`, `scripts/retry.py`, `scripts/status.py` (header of each file).

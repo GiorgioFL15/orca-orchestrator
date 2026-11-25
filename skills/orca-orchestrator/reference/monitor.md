@@ -36,12 +36,18 @@ for the next due time by passing the printed `next_check_s` (times 1000) as `--t
 | `stuck` | `escalate` | Restarted twice and still stuck. Tell the operator what the worker was doing (`worker-read`) and wait. |
 | `needs_answer` | `answer` | `reply` only if the approved plan already answers it. If it does not, do nothing now: the next pass escalates. |
 | `needs_answer` | `escalate` | Show the question to the operator; their answer goes back with `reply`. Never allow a permission prompt yourself; `deny` is allowed. |
-| `exited` | `retry` | The worker ended without `worker_done`: `task-update --status failed`, `worker-release`, retry with the next attempt. |
+| `exited` | `retry` | The worker ended without `worker_done`: `worker-stop` it first, then `task-update --status failed`, `worker-release`, retry with the next attempt. |
 | `waiting_capacity` | `none` | Queued for machine capacity. Say so in the report; it is not stuck and not failed. A review waiting for a slot counts too. |
 | `limit` | `block_executor` | Usage limit: block that executor ([SKILL.md](../SKILL.md)), then retry. Confirm with the operator first; detection is not tested. |
 
 `none` with "waiting for the operator" means the case was already escalated; do not repeat it. When a
 worker makes progress again, the script starts that task's checks from scratch.
+
+## Watcher scripts
+
+Any shell you write around the pass must run on macOS and Linux: prefer `find -mmin` over `-newermt`, and
+check a flag on both before relying on it. A watcher that only prints "working" because nothing changed is the
+failure this pass exists to catch: show the time since the last output, as `status.py` does.
 
 ## Seeing it
 

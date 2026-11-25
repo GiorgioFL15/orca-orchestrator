@@ -83,6 +83,23 @@ rewrite them can make verify pass.
   verified checks are the evidence, so record the passing verdict with the commit. Never use it without
   the operator's authorization to commit.
 
+## Integrating and conflicts
+
+- Keep the integration branch out of every worktree: `integrate.py` refuses a checked-out branch. A detached
+  worktree at its tip, updated (`git checkout --detach <branch>`) after each integration, is a way to look at it.
+- A file every task only appends to (a changelog, an index of docs) conflicts on every integration. The
+  coordinator, never a worker, may set `merge=union` for that one file in the repository's `info/attributes`.
+  `info/attributes` is outside what `verify.py` trusts, so set it before the run and keep workers away from it.
+- A lockfile is never `union`-merged: regenerate it with the package manager after integrating, then commit it
+  as its own step the operator authorizes.
+- On any other conflict `integrate.py` leaves the branch as it was: ask the operator.
+
+## The target repository's own gate
+
+An outside reviewer applies the target repository's lint and static-analysis rules, which the QA scripts do not
+know. Put the rules in every brief, and put the repository's own gate command in the task's `checks`, so QA
+sees what the reviewer would see.
+
 ## After the verdict
 
 - **Pass, low or medium risk:** the task is accepted. Move its card to `done` (`CONTRACT.md` in the
@@ -117,6 +134,11 @@ Release the worker (`worker-release`) once the verdict is recorded, and refill t
 5. Approved and unchanged: the implementation task is accepted; resolve its dependents' gates as above.
    Changes requested: reopen the implementation task with the reviewer's findings as a new attempt. It
    counts as one more attempt.
+
+## Whole-result review
+
+After the last task is accepted and integrated, start one more read-only review over the whole integrated
+branch (same fingerprint rule as above), not over a single task: it is the check that the pieces work together.
 
 ## What the coordinator never does
 

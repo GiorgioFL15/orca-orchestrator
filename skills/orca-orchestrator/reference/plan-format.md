@@ -66,6 +66,16 @@ authorize an **integration branch** at approval time. Then:
 Nothing is committed to any branch without the operator's authorization. In `templates/plan.json`, `T-2`
 needs `T-1`'s parser, so it is an example of a task that runs on an integration branch.
 
+## End-to-end
+
+A green QA per task does not prove the assembled system: each task's tests can call its piece directly while
+nothing ever connects them (a queue with no consumer, a required field no producer sets). For a plan of five or
+more tasks, make the last task an **end-to-end** task: `"end_to_end": true`, depending on every other task,
+whose `checks` exercise the assembled system through its real path (the real queue, the real route), not the
+pieces. `schema.py` rejects an `end_to_end` task that does not depend on all the others and warns when a plan
+of five or more tasks has none. Before closing, run an independent read-only review of the whole integrated
+result, as in [qa-and-review.md](qa-and-review.md).
+
 ## Promises about dependencies
 
 QA checks what you ask it to. If a task must change a dependency version or a config key, write that as a

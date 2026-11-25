@@ -93,6 +93,7 @@ The toy run needs no board: with none, the skill skips the card steps.
 | Usage-limit fallback, high-risk review and integration branch with real workers | not yet recorded | Unit tests and `tests/test_flow.py` only |
 | Capacity check (`scripts/capacity.py`) | Parsers and the decision rule unit-tested; read live on macOS once. The 15% free-memory default is a guess, not measured against real parallel runs. Linux parsing is tested on a sample only; Windows is not measured | `tests/test_capacity.py` |
 | Retry safeguards, `exclusive` and active tasks, `integrate.py`, `status.py`, QA rule messages, `.env*` rules, queued workers | Unit tests only (`integrate.py` against real git repositories). Not run with real workers | `tests/test_feedback_round.py`, `tests/test_verify.py` |
+| The loop's pieces: `ledger.py`, `lock.py`, `step.py`, the end-to-end plan rule | Unit tests only (the lock against a live and a dead process). No script runs the loop against Orca; not run with real workers | `tests/test_loop_pieces.py`, `reference/loop.md` |
 | Monitor (`scripts/monitor.py`) | Unit tests of the stuck, question, exit and interval rules. One pass over three real workers saw only `working`; the other cases are not seen with real workers | `tests/test_monitor.py`, `reference/monitor.md` |
 | Platform | Built to run anywhere Python 3.12+, git and a POSIX shell run | The suite passes on macOS and on Linux (Python 3.12 and 3.13, in Docker). Windows: not tested; `verify.py` runs checks through `/bin/sh`, so use WSL or Git Bash |
 
