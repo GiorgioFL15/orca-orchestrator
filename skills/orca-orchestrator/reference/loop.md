@@ -2,7 +2,8 @@
 
 Nothing in this checkout calls Orca for you: you carry out the actions. What the scripts give you is the
 decisions, one lock and one record of what happened, so a loop that restarts, or a second coordinator,
-does not lose or repeat work. **Not run with real workers yet: unit tests only.**
+does not lose or repeat work. Run with real workers
+under a bot coordinator in two small plans: see [bot-mode.md](bot-mode.md) for what was and was not seen.
 
 ## One loop, one instance
 

@@ -52,8 +52,11 @@ asks the operator when the same task keeps failing, but the retrying does not st
   --retry-of <dispatch> --worktree path:<same worktree> --agent ... --model ... --retry-request <new id>`.
   `--retry-of` does not inherit placement, so repeat the worktree and agent flags.
 - **The worker succeeded but QA or review rejected it:** after `task-update --status failed`, set the task
-  back with `task-update --status ready` and start it without `--retry-of`. Noted from earlier use (Orca
-  1.4.225), not covered by tests in this repository: `--retry-of` reopened only a failed dispatch.
+  back with `task-update --status ready`. Noted from earlier use (Orca 1.4.225), not covered by tests in
+  this repository: `--retry-of` reopened only a failed dispatch. Reuse the previous attempt's worktree
+  (`--worktree path:<same worktree> --retry-of <dispatch>`): the worker keeps its work and the brief can be
+  the findings alone. If that worktree no longer exists, start in a new one and build the brief with
+  `retry.py brief --fresh`, which puts the whole task (change, acceptance, touch paths, checks) before the findings.
 - Send the findings to the new worker: `send --to dispatch:<new dispatch> --subject "QA findings" --body
   <failed checks>`.
 - **Safeguards against a blind loop** (`python3 scripts/retry.py next --attempts attempts.json`, one record
@@ -64,7 +67,7 @@ asks the operator when the same task keeps failing, but the retrying does not st
   they have dealt with it); the same failure three or more times raises an `alert` you show the operator;
   and the plan may set `max_attempts` as a last-resort pause. There is none by default.
 - Build every retry brief with `python3 scripts/retry.py brief --plan plan.json --task <id> --verdict
-  verdict.json --attempt <n>`: it names exactly what failed and orders the worker to run the task's own
+  verdict.json --attempt <n> [--fresh]`: it names exactly what failed and orders the worker to run the task's own
   commands before reporting done. Send it as the findings above. If retried workers die at start, the cause
   is not known: read `worker-read` and `worker-show` of the dead one and tell the operator what you see.
 - A failure never ends in `blocked`. Its dependents keep waiting. The card stays `doing`, with the attempt

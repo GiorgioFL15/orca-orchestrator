@@ -40,8 +40,11 @@ def card_update(ev):
 def add(path, ev, now=None):
     if ev.get("event") not in EVENTS or not ev.get("task"):
         raise ValueError(f"event must be one of {', '.join(EVENTS)} and name a task")
-    if ev["event"] == "attempt_end" and ev.get("outcome") not in OUTCOMES:
-        raise ValueError(f"attempt_end needs an outcome: {', '.join(OUTCOMES)}")
+    if ev["event"] == "attempt_end":
+        if ev.get("outcome") not in OUTCOMES:
+            raise ValueError(f"attempt_end needs --outcome: {', '.join(OUTCOMES)}")
+        if not ev.get("executor"):  # retry.py reads it from every finished attempt
+            raise ValueError("attempt_end needs --executor")
     ev = {"ts": (now or datetime.now(timezone.utc)).isoformat(), **{k: v for k, v in ev.items() if v is not None}}
     os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
     with open(path, "a", encoding="utf-8") as f:

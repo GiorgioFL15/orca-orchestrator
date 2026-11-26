@@ -63,9 +63,14 @@ def decide(attempts, max_attempts=None):
             "reason": reason, "alert": alert}
 
 
-def brief(task, verdict, attempt, forbidden_resources=()):
+def brief(task, verdict, attempt, forbidden_resources=(), fresh=False):
     failed = [c for c in (verdict or {}).get("checks", []) if not c["passed"]]
-    lines = [f"Attempt {attempt} of task {task['id']}. The previous attempt failed these checks:"]
+    lines = []
+    if fresh:  # the worker starts in a new worktree: it has none of the previous attempt's work or context
+        lines += [f"Task {task['id']}: {task.get('title', '')}", "", "Change: " + task["change"],
+                  "Acceptance: " + task["acceptance"], "Touch only: " + ", ".join(task["touch_paths"]),
+                  "Checks:"] + [f"  {c if isinstance(c, str) else c['cmd']}" for c in task.get("checks", [])] + [""]
+    lines += [f"Attempt {attempt} of task {task['id']}. The previous attempt failed these checks:"]
     lines += [f"- {c['name']}: {c['detail']}" for c in failed] or ["- (no QA verdict: the worker ended without reporting)"]
     lines += ["", "Fix exactly that. Before you report done, run these from the worktree root and confirm each "
               "exits 0:"]
@@ -93,6 +98,7 @@ def main(argv=None):
     b.add_argument("--task", required=True)
     b.add_argument("--verdict")
     b.add_argument("--attempt", type=int, required=True)
+    b.add_argument("--fresh", action="store_true", help="the worker gets a new worktree: include the whole task")
     a = ap.parse_args(argv)
     try:
         if a.cmd == "next":
@@ -101,7 +107,7 @@ def main(argv=None):
             plan = _load(a.plan)
             task = next(t for t in plan["tasks"] if t["id"] == a.task)
             print(brief(task, _load(a.verdict) if a.verdict else None, a.attempt,
-                        plan.get("forbidden_resources", [])))
+                        plan.get("forbidden_resources", []), a.fresh))
     except (OSError, ValueError, KeyError, TypeError, StopIteration) as ex:
         print(f"error: {ex!r}", file=sys.stderr)
         return 2
