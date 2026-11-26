@@ -41,12 +41,13 @@ Three runs on 2026-11-26 with real workers and a bot coordinator.
 | 3 parallel tasks, each accepted on the first attempt | The monitor restarting a worker (`restart`) and escalating |
 | 4 tasks, one dependency integrated onto a branch (`integrate.py`) | The usage-limit fallback |
 | Two QA rejections, retried and accepted | The high-risk review |
-| The scheduled monitor firing | `needs_answer` with the question in the snapshot |
-| Climbing the ladder: 2 failures on the cheap executor, the 3rd attempt on the next | Failure triage as written in [recovery.md](recovery.md) (unit tests only) |
+| The scheduled monitor firing | `needs_answer` with the question in the snapshot, `snapshot` with a pending question or `agent_wait` |
+| Climbing the ladder: 2 failures on the cheap executor, the 3rd attempt on the next | Failure triage as written in [recovery.md](recovery.md) (unit tests only); `coordinator.py retry` with a `pause` or a `coordinator` triage; a `risk: high` task through `qa` |
 | A pause at the optional `max_attempts` and its resume (`resumed`), accepted afterwards | |
 | `retry.py brief --fresh` and `close_task.py` with real workers | |
 | A worker stopped waiting for an answer: verdict `stuck`, nudge, the coordinator answered, task accepted | |
 | Closing in the order above, panel file refreshed | |
+| A fourth run on Orca 1.4.277 using only `step.py`, `coordinator.py`, `close_task.py` and `panel.py`: `coordinator.py start` for 2 tasks in parallel (one spec generated from the plan, one given as a file), `snapshot` with one active worker running, `qa` accepting one task and rejecting the other, `retry` redispatching with `brief --fresh`, the new attempt accepted, `close_task.py` on both | |
 
 One task paused at the `max_attempts` limit for a reason the coordinator could have fixed alone: generated
 files (`__pycache__`) left out of scope. That is the case that motivated failure triage, and why the retry
@@ -92,4 +93,9 @@ it in the unread `question` mail (`check --peek --types question --full`) and ma
 dispatch id or terminal handle. The mail is gone from that view once a consuming `check` has returned it, so
 answer or escalate a question in the same pass that read it. `agent_wait` (`waitingOnHuman` is `true`, or
 `observation.agentWait` is set) still flags the worker, and `monitor.py` escalates it even without the text.
-The `check --peek` answer shape was read defensively and has not been seen with a real waiting worker.
+The answer shapes of `worker-start`, `worker-show` and `worker-read` were seen with real workers on Orca
+1.4.277 and `coordinator.py` read them correctly. The `check --peek` answer for a question is still read
+defensively and has not been seen with a real waiting worker.
+
+Two limits seen in that run: `start` cannot name the worktree (Orca gives it a random name), and it does not
+link the worker to a bot item (`worker-start --item`).
