@@ -124,6 +124,23 @@ class StepTest(unittest.TestCase):
         (a,) = self.run_step(past)
         self.assertEqual((a["task"], a["executor"], a["attempt"], a["retry"]), ("A", "claude:sonnet", 3, True))
 
+    def test_only_generated_files_out_of_scope_is_a_coordinator_fix_not_a_start(self):
+        gen = {"checks": [{"name": "scope", "passed": False, "detail": "out of scope: a/__pycache__/x.pyc (rule)"}]}
+        end = ev("A", "attempt_end", executor="claude:haiku", outcome="qa_failed", verdict=gen)
+        acts = self.run_step([end, ev("B", "started")])
+        self.assertEqual([(a["action"], a["task"]) for a in acts], [("coordinator_fix", "A")])
+        self.assertIn("no new dispatch", acts[0]["reason"])
+        # a fix that keeps coming back is the same failure repeated: it ends in a pause, never a loop
+        acts = self.run_step([end] * 4 + [ev("B", "started")])
+        self.assertEqual([a["action"] for a in acts], ["pause"])
+
+    def test_a_coordinator_fix_uses_no_room_of_max_parallel(self):
+        gen = {"checks": [{"name": "scope", "passed": False, "detail": "out of scope: .DS_Store (rule)"}]}
+        end = ev("A", "attempt_end", executor="claude:haiku", outcome="qa_failed", verdict=gen)
+        plan = dict(self.PLAN, max_parallel=1)
+        acts = self.run_step([end], plan=plan)
+        self.assertEqual([(a["action"], a["task"]) for a in acts], [("coordinator_fix", "A"), ("start", "B")])
+
     def test_workers_that_keep_dying_pause_and_the_pause_is_reported_until_resumed(self):
         dead = [ev("A", "attempt_end", executor="claude:haiku", outcome="exited") for _ in range(3)]
         acts = self.run_step(dead + [ev("B", "started")])

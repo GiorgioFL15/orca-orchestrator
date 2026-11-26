@@ -88,6 +88,7 @@ and go to step 2.
    `.DS_Store`) in the worktree and run `verify.py` again; answer a question the plan already answers. A wrong
    check in the plan needs the operator's yes before you change it. If you cannot, tell the operator what it is
    and wait; record `resumed` when they unblock it.
+   `step.py` emits `coordinator_fix` for this case; record the new verify result, so a repeat counts toward the pause.
 3. **What must not happen**: redispatching with the same error again and again.
 
 ## A worker stopped to ask for a decision

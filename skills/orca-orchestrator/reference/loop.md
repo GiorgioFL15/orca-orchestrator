@@ -15,7 +15,8 @@ loop from a script, pass its pid with `--pid`; by default the parent process is 
 
 1. `python3 scripts/step.py --plan plan.json --executors executors.json --ledger .orca-orchestrator/ledger.jsonl`
    prints actions: `start` (task, executor, attempt, retry), `pause` (tell the operator, then record
-   `paused`), `ask_operator`, `wait` (capacity or `max_parallel`). It already applies readiness, `exclusive`,
+   `paused`), `coordinator_fix` (only generated files failed: clean the worktree, run `verify.py` again, record the new
+   result; no dispatch), `ask_operator`, `wait` (capacity or `max_parallel`). It already applies readiness, `exclusive`,
    capacity, the executor ladder and the retry safeguards.
 2. Carry each action out with the commands in [orca-commands.md](orca-commands.md). A retry brief comes from
    `retry.py brief`. A worker that died is stopped first: `worker-stop --dispatch <id>`, then restart it.

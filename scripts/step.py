@@ -9,6 +9,7 @@ wait for Orca mail (`check --wait`), record the result with `ledger.py add`, rep
 
 Actions: {"action": "start", task, executor, attempt, retry}   start (or restart) one worker
          {"action": "pause", task, reason, alert}               tell the operator; record `paused`
+         {"action": "coordinator_fix", task, reason}            only generated files failed: clean, verify again
          {"action": "ask_operator", reason}                     nothing can move without a person
          {"action": "wait", reason}                             starts held back (capacity or the plan's cap)
 """
@@ -57,6 +58,10 @@ def step(plan, cfg, events, cap, now):
         d = retry.decide(past, plan.get("max_attempts"))
         if d["pause"]:
             actions.append({"action": "pause", "task": tid, "reason": d["reason"], "alert": d["alert"]})
+            continue
+        if d["triage"] == "coordinator":  # no worker, so no room used; a repeat counts toward the same-failure pause
+            actions.append({"action": "coordinator_fix", "task": tid, "reason": "only generated files out of "
+                            "scope: delete them in the worktree and run verify again, no new dispatch"})
             continue
         if room <= 0:
             actions.append({"action": "wait", "reason": f"plan.max_parallel is {mp}", "task": tid})
