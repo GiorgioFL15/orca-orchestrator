@@ -70,6 +70,10 @@ class LeakscanTest(unittest.TestCase):
         self.put("bin.dat", b"\x00" + AWS.encode(), mode="wb")
         self.assertEqual(self.rules(), [])
 
+    def test_skips_git_file_of_a_linked_worktree(self):
+        self.put(".git", "gitdir: /" + "Users/someone/repo/.git/worktrees/x\n")
+        self.assertEqual(self.rules(), [])
+
     def test_missing_denylist_raises(self):
         with self.assertRaises(leakscan.DenylistError):
             leakscan.scan(self.root, os.path.join(self.root, "nope"))

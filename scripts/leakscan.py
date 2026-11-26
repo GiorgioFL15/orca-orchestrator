@@ -128,7 +128,7 @@ def _scan(root, terms):
         dirs[:] = keep
         for name in files:
             full = os.path.join(dirpath, name)
-            if os.path.islink(full):
+            if name in ALWAYS_SKIP or os.path.islink(full):  # a linked worktree's .git is a file
                 continue
             rel = os.path.relpath(full, root)
             if _name_hit(rel, terms):
