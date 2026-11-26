@@ -1,12 +1,26 @@
 # Orca commands used by this skill
 
-Pinned to **Orca 1.4.258** (`orca --version`). Every command and flag below was checked against
-`orca orchestration <command> --help` on that version. If your version differs, run `--help` before
-relying on a flag. Add `--json` to every call so you can read the result.
+Pinned to **Orca 1.4.277** (`orca --version`). On 2026-11-26 every command and flag below was checked
+against `orca orchestration <command> --help` (and `orca worktree <command> --help`) on 1.4.277; nothing was
+created in Orca for that check. If your version differs, run `--help` before relying on a flag. Add `--json`
+to every call so you can read the result.
+
+Changed since 1.4.258, found by that check: `worker-start` also takes `--spec`/`--spec-file` (it creates the
+Task itself), `--worktree new-child`, `--effort`, `--setup` and `--keep-open`; `worker-read` takes
+`--source` and `--cursor`; `worker-list` is paged (`--limit`, `--cursor`); `check --wait` prints JSON
+keepalive lines to stderr, so parse stdout only; `check` takes `--unread` and `--all`; `send --type` has a
+fixed list (status, dispatch, worker_done, merge_ready, escalation, handoff, decision_gate, question,
+heartbeat); new commands `run-list`, `worker-abandon`, `worker-keep-open`, `dispatch`, `ask` (the worker's
+side of a question) and `reset`, which this skill does not use. `scripts/coordinator.py` uses `worker-start
+--spec-file`, `worker-show`, `worker-read`, `worker-release`, `worker-stop`, `check --peek --types question
+--full` and `worktree rm --force --delete-branch`.
+
+Not checked on 1.4.277: the behaviors in the next paragraph, and the exact shape of the `check --peek`
+answer for a question (read defensively, see [bot-mode.md](bot-mode.md)).
 
 The gate and request-id behaviors described below do not appear in `--help`. They are noted from earlier
 use (Orca 1.4.225); not covered by tests in this repository. Re-check them if your version behaves
-differently. Observed once: on 2026-11-17 a real run on Orca 1.4.258 accepted first-call self-generated
+differently. Observed once (not repeated on 1.4.277): on 2026-11-17 a real run on Orca 1.4.258 accepted first-call self-generated
 `--retry-request` ids for run-create, task-create, gate-create, gate-resolve and worker-start, and a task
 created with `--deps` started `pending` and became `ready` after its gate was resolved. The
 gate-released-early behavior and request-show were not exercised. See
@@ -70,7 +84,7 @@ Coordinate two plans from two terminals.
 |---|---|
 | `worker-start --task <task_id> --agent <claude\|cursor> --model <id> --worktree new-top-level --repo <selector> --base-branch <ref> [--name <name>] --retry-request <id>` | Start one supervised worker in a new worktree. |
 | `worker-start --task <task_id> --worktree path:<path> --agent ... --model ... [--retry-of <dispatch_id>] --retry-request <id>` | Start again in an existing worktree. Creation flags (`--repo`, `--base-branch`, `--name`) are rejected there. |
-| `worker-show --dispatch <id>` | One worker's state. `observation.agentWait` set means it waits on a prompt only a person can answer: healthy, not failed. |
+| `worker-show --dispatch <id>` | One worker's state. `observation.agentWait` set means it waits on a prompt only a person can answer: healthy, not failed. Seen on 1.4.277: a top-level `waitingOnHuman` that was the string `"unknown"` when Orca could not tell; only `true` counts. |
 | `worker-read --dispatch <id> [--limit <n>]` | Bounded output; still readable after release. |
 | `worker-list [--run <id>] [--terminal-state <state>]` | All workers of the Run. Terminal state is separate from task status. |
 | `worker-stop --dispatch <id>` | Stop a worker and its helpers. Never deletes the worktree. |

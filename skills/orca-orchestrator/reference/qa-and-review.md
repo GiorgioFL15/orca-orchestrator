@@ -54,6 +54,12 @@ Limits of `verify.py`:
 - A directory that is already ignored as a whole, such as `node_modules/` when the base's `.gitignore`
   lists it, is not looked into: the `.gitignore` and `.gitattributes` files packages ship there do not fail
   `git_integrity`, and nothing in it is seen by `scope` or `secret_scan`.
+- Files git ignores are not seen by `scope` or `secret_scan`: `scope` reads `git status`, which skips them.
+  Generated files such as `__pycache__/` are out of scope only when the repository's own `.gitignore`
+  (committed in the base) ignores them. A repository without one fails `scope` on every `__pycache__` or
+  `.pyc` a worker or a check leaves behind; add the rule to the repository first (see
+  `examples/toy-repo/.gitignore`). `retry.py` classes that case as a `coordinator` fix: delete the files and
+  run `verify.py` again. The same rule means a base `.gitignore` that lists `.env` hides a worker's `.env`.
 - Any other new or changed `.gitignore` or `.gitattributes` fails, even an ignored one. A task that must
   change one cannot pass `verify.py`; the operator checks it by hand.
 - Nested git repositories inside touch paths are not scanned.

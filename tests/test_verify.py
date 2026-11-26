@@ -65,6 +65,25 @@ class VerifyTest(unittest.TestCase):
     def by_name(self, r, name):
         return next(c for c in r["checks"] if c["name"] == name)
 
+    def _worker_leaves_bytecode(self):
+        write(self.wt, "src/a.txt", "one\ntwo\n")
+        write(self.wt, "src/__pycache__/a.cpython-312.pyc", "x")
+
+    def test_files_the_repo_gitignores_are_not_out_of_scope(self):
+        write(self.wt, ".gitignore", "__pycache__/\n")
+        git(self.wt, "add", "-A")
+        git(self.wt, "commit", "-q", "-m", "ignore bytecode")
+        self.base = subprocess.run(["git", "rev-parse", "HEAD"], cwd=self.wt, capture_output=True, text=True).stdout.strip()
+        self._worker_leaves_bytecode()
+        r = self.run_v({"touch_paths": ["src/a.txt"]})
+        self.assertTrue(r["passed"], r)
+
+    def test_a_repo_without_a_gitignore_for_generated_files_fails_scope(self):
+        self._worker_leaves_bytecode()
+        r = self.run_v({"touch_paths": ["src/a.txt"]})
+        self.assertFalse(self.by_name(r, "scope")["passed"])
+        self.assertIn("src/__pycache__/a.cpython-312.pyc", self.by_name(r, "scope")["detail"])
+
     def test_passes_clean_change(self):
         write(self.wt, "src/a.txt", "one\ntwo\n")
         r = self.run_v({"checks": [{"name": "ok", "cmd": "true"}]})

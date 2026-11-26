@@ -120,5 +120,5 @@ Limit detection is not tested in this repository: confirm with the operator befo
 - [recovery.md](reference/recovery.md) - lost responses, dead workers, limits, refusals, retries.
 - [monitor.md](reference/monitor.md) - the watchdog pass: working, stuck or waiting, and what to do.
 - [loop.md](reference/loop.md) - the loop: one instance (`lock.py`), the decisions (`step.py`), the record (`ledger.py`).
-- [bot-mode.md](reference/bot-mode.md) - running the loop as a bot: scheduled monitor, closing a task, the panel file.
+- [bot-mode.md](reference/bot-mode.md) - running the loop as a bot: `scripts/coordinator.py` (start, qa, retry, snapshot), scheduled monitor, closing a task, the panel file.
 - Scripts without a doc of their own: `scripts/integrate.py`, `scripts/retry.py`, `scripts/status.py` (header of each file).

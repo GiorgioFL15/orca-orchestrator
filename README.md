@@ -27,7 +27,7 @@ The full method is the skill: [skills/orca-orchestrator/SKILL.md](skills/orca-or
 
 ## Requirements
 
-- The Orca CLI (`orca`). The skill is pinned to Orca 1.4.258.
+- The Orca CLI (`orca`). The skill is pinned to Orca 1.4.277.
 - Claude Code, where the coordinator runs the skill.
 - The worker CLIs you want to use: `claude` and/or `cursor-agent`.
 - Python 3.12 or newer (the suite runs on 3.12, 3.13 and 3.14), standard library only. Nothing to install.
@@ -53,7 +53,9 @@ cp examples/toy-repo/executors.example.json executors.json    # then set the ids
 python3 scripts/schema.py executors executors.json            # prints ok
 python3 scripts/pick.py ready --plan examples/toy-repo/plan.json   # T-1 (T-2 waits for it)
 python3 scripts/pick.py executor --plan examples/toy-repo/plan.json --task T-1 --config executors.json
+# the copy keeps examples/toy-repo/.gitignore, which ignores __pycache__
 cp -R examples/toy-repo ../toy && git -C ../toy init -q && git -C ../toy add -A && git -C ../toy commit -qm base
+# a target repo must ignore generated files itself (qa-and-review.md): without that, QA fails them as out of scope
 # add ../toy as a repository in Orca, then in Claude Code, from this checkout:
 # "Use the orca-orchestrator skill to run examples/toy-repo/plan.json on ../toy (no board)"
 ```
@@ -86,7 +88,7 @@ The toy run needs no board: with none, the skill skips the card steps.
 | Notion connector | Tested manually on 2026-11-17 against a real database: create, find by key, update of status/executor/result. Not tested: `archive_card`, adopting existing cards, PR link | `connectors/notion.md`, [evidence](docs/evidence/real-run-2026-11-17.md) |
 | Jira and Trello connectors | Contract defined, not tested. | `connectors/jira.md`, `connectors/trello.md` |
 | Usage-limit detection (Claude and Cursor) | Not tested in this repository | None; `tests/test_flow.py` feeds the fallback an invented refusal text |
-| Orca command flags | Checked by hand against `--help` on Orca 1.4.258 | `skills/orca-orchestrator/reference/orca-commands.md` |
+| Orca command flags | Checked by hand against `--help` on Orca 1.4.277 (2026-11-26); behaviors that `--help` does not show were not re-checked | `skills/orca-orchestrator/reference/orca-commands.md` |
 | Orca gate and retry behaviors | Noted from earlier use; one real run on 2026-11-17 observed the request-id and `--deps` behaviors (see evidence); otherwise not covered by tests | `reference/orca-commands.md`, `reference/recovery.md` |
 | Real end-to-end run with Orca and real workers | Recorded on 2026-11-17 on the toy plan (2 tasks, one Cursor and one Claude worker, both accepted by `verify.py`). Not exercised there: usage-limit fallback, the high-risk review, an integration branch, recovery | [docs/evidence/real-run-2026-11-17.md](docs/evidence/real-run-2026-11-17.md) |
 | Parallel dispatch, verify failure and retry with real workers | Recorded on 2026-11-18: 4 independent tasks started together (2 Cursor, 2 Claude), 3 failed `verify.py` and were retried, all 4 accepted. Found and fixed a verify defect (bytecode left behind) | [docs/evidence/real-run-2026-11-18-parallel.md](docs/evidence/real-run-2026-11-18-parallel.md) |
@@ -94,7 +96,7 @@ The toy run needs no board: with none, the skill skips the card steps.
 | Capacity check (`scripts/capacity.py`) | Parsers and the decision rule unit-tested; read live on macOS once. The 15% free-memory default is a guess, not measured against real parallel runs. Linux parsing is tested on a sample only; Windows is not measured | `tests/test_capacity.py` |
 | Retry safeguards, `exclusive` and active tasks, `integrate.py`, `status.py`, QA rule messages, `.env*` rules, queued workers | Unit tests only (`integrate.py` against real git repositories). Not run with real workers | `tests/test_feedback_round.py`, `tests/test_verify.py` |
 | The loop's pieces: `ledger.py`, `lock.py`, `step.py`, the end-to-end plan rule | Unit tests only (the lock against a live and a dead process). No script runs the loop against Orca; not run with real workers | `tests/test_loop_pieces.py`, `reference/loop.md` |
-| Bot mode: a bot coordinator running the loop, `close_task.py`, `panel.py`, `retry.py brief --fresh` | Three real runs on 2026-11-26: parallel tasks; a dependency integrated; QA rejections retried and accepted; a ladder climb; a pause at the optional `max_attempts` and its resume; `close_task.py`; a stuck worker nudged and answered. Not seen: the monitor restarting a worker and escalating, usage-limit fallback, high-risk review, `needs_answer` with the question in the snapshot. Glue scripts: unit tests | `tests/test_bot_mode.py`, [bot-mode.md](skills/orca-orchestrator/reference/bot-mode.md) |
+| Bot mode: a bot coordinator running the loop, `close_task.py`, `panel.py`, `retry.py brief --fresh` | Three real runs on 2026-11-26: parallel tasks; a dependency integrated; QA rejections retried and accepted; a ladder climb; a pause at the optional `max_attempts` and its resume; `close_task.py`; a stuck worker nudged and answered. Not seen: the monitor restarting a worker and escalating, usage-limit fallback, high-risk review, `needs_answer` with the question in the snapshot. Glue scripts (`coordinator.py` start/qa/retry/snapshot included, against a simulated Orca): unit tests | `tests/test_bot_mode.py`, `tests/test_coordinator.py`, [bot-mode.md](skills/orca-orchestrator/reference/bot-mode.md) |
 | Failure triage (`retry.py` `triage`, pause on four identical failures, generated-files line in the brief) | Unit tests only. Not run with real workers; the third real run motivated it | `tests/test_feedback_round.py`, [recovery.md](skills/orca-orchestrator/reference/recovery.md) |
 | Monitor (`scripts/monitor.py`) | Unit tests of the stuck, question, exit and interval rules. A real worker stopped for an answer was seen as `stuck`, nudged, then answered. Restart, escalation and `needs_answer` with the question are not seen with real workers | `tests/test_monitor.py`, `reference/monitor.md` |
 | Platform | Built to run anywhere Python 3.12+, git and a POSIX shell run | The suite passes on macOS and on Linux (Python 3.12 and 3.13, in Docker). Windows: not tested; `verify.py` runs checks through `/bin/sh`, so use WSL or Git Bash |
@@ -115,7 +117,7 @@ The toy run needs no board: with none, the skill skips the card steps.
   the repository's git directory read-only to workers: a worker that can rewrite them can make verify
   pass. See
   [qa-and-review.md](skills/orca-orchestrator/reference/qa-and-review.md) for the other limits of `verify.py`.
-- **Orca version.** Pinned to Orca 1.4.258; see
+- **Orca version.** Pinned to Orca 1.4.277; see
   [orca-commands.md](skills/orca-orchestrator/reference/orca-commands.md). On another version, check the
   flags with `--help` first.
 
