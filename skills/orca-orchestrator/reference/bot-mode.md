@@ -34,12 +34,20 @@ dependency graph. Run it after every ledger change. `status.py` is the text view
 
 ## What was seen
 
-Two runs on 2026-11-26 with real workers and a bot coordinator.
+Three runs on 2026-11-26 with real workers and a bot coordinator.
 
 | Seen with real workers | Not seen |
 |---|---|
-| 3 parallel tasks, each accepted on the first attempt | Climbing the executor ladder |
-| 4 tasks, one dependency integrated onto a branch (`integrate.py`) | A pause (`paused`) and its resume |
-| Two QA rejections, retried and accepted | The monitor resolving a stuck worker |
-| The scheduled monitor firing once | The usage-limit fallback and the high-risk review |
-| Closing in the order above, panel file refreshed | `retry.py brief --fresh` (unit tests only) |
+| 3 parallel tasks, each accepted on the first attempt | The monitor restarting a worker (`restart`) and escalating |
+| 4 tasks, one dependency integrated onto a branch (`integrate.py`) | The usage-limit fallback |
+| Two QA rejections, retried and accepted | The high-risk review |
+| The scheduled monitor firing | `needs_answer` with the question in the snapshot |
+| Climbing the ladder: 2 failures on the cheap executor, the 3rd attempt on the next | Failure triage as written in [recovery.md](recovery.md) (unit tests only) |
+| A pause at the optional `max_attempts` and its resume (`resumed`), accepted afterwards | |
+| `retry.py brief --fresh` and `close_task.py` with real workers | |
+| A worker stopped waiting for an answer: verdict `stuck`, nudge, the coordinator answered, task accepted | |
+| Closing in the order above, panel file refreshed | |
+
+One task paused at the `max_attempts` limit for a reason the coordinator could have fixed alone: generated
+files (`__pycache__`) left out of scope. That is the case that motivated failure triage, and why the retry
+brief now ends with a line about generated files.

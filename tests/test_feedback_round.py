@@ -65,10 +65,11 @@ class RetryTest(unittest.TestCase):
         d = retry.decide([attempt("claude:haiku", name="scope")])
         self.assertEqual(d["failures"], "claude:haiku")
 
-    def test_the_same_failure_keeps_alerting_and_never_stops(self):
-        d = retry.decide([attempt("claude:haiku")] * 5)
+    def test_the_same_failure_alerts_at_three_and_pauses_at_four(self):
+        d = retry.decide([attempt("claude:haiku")] * 3)
         self.assertFalse(d["pause"])
-        self.assertIn("same failure 5 times", d["alert"])
+        self.assertIn("same failure 3 times", d["alert"])
+        self.assertTrue(retry.decide([attempt("claude:haiku")] * 5)["pause"])
 
     def test_workers_that_keep_dying_pause_the_task(self):
         dead = {"executor": "cursor:composer", "outcome": "exited"}
@@ -86,6 +87,33 @@ class RetryTest(unittest.TestCase):
         many = [attempt("claude:haiku", name=f"c{i}") for i in range(30)]
         self.assertFalse(retry.decide(many)["pause"])
         self.assertTrue(retry.decide(many, max_attempts=30)["pause"])
+
+    def test_same_failure_four_times_pauses_for_triage(self):
+        same = [attempt("claude:haiku", detail="exit 1: line 7")] * 3
+        self.assertFalse(retry.decide(same)["pause"])
+        d = retry.decide(same + [attempt("claude:sonnet", detail="exit 1: line 9")])
+        self.assertTrue(d["pause"])
+        self.assertIn("needs triage", d["reason"])
+        self.assertEqual(d["triage"], "operator")
+
+    def test_a_changing_failure_never_pauses_and_goes_back_to_develop(self):
+        many = [attempt("claude:haiku", detail=f"exit 1: {'x' * i}", name=f"c{i}") for i in range(12)]
+        d = retry.decide(many)
+        self.assertEqual((d["pause"], d["triage"]), (False, "develop"))
+
+    def test_only_generated_files_out_of_scope_is_the_coordinators(self):
+        gen = attempt("claude:haiku", detail="out of scope: a/__pycache__/x.pyc, .DS_Store (rule)")
+        self.assertEqual(retry.decide([gen])["triage"], "coordinator")
+        mixed = attempt("claude:haiku", detail="out of scope: a/__pycache__/x.pyc, b.py (rule)")
+        self.assertEqual(retry.decide([mixed])["triage"], "develop")
+        self.assertEqual(retry.decide([attempt("x", detail="exit 1", name="lint")])["triage"], "develop")
+
+    def test_brief_ends_with_the_generated_files_line(self):
+        plan_task = {"id": "T-1", "change": "c", "acceptance": "a", "touch_paths": ["src/"], "checks": ["true"]}
+        for fresh in (False, True):
+            last = retry.brief(plan_task, attempt("x")["verdict"], 2, [], fresh).splitlines()[-1]
+            self.assertIn("-B", last)
+            self.assertIn("__pycache__", last)
 
     def test_brief_names_what_failed_and_the_commands_to_run(self):
         t = task("T-1", ["src/"], checks=["python3 -m unittest", {"cmd": "ruff check", "name": "lint"}])

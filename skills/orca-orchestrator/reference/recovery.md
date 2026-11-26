@@ -65,7 +65,8 @@ asks the operator when the same task keeps failing, but the retrying does not st
   after three workers in a row that exit without reporting, it returns `pause: true` (that is the operator's
   problem, not the task's: tell them, show `worker-read` of the last one, and clear those records when
   they have dealt with it); the same failure three or more times raises an `alert` you show the operator;
-  and the plan may set `max_attempts` as a last-resort pause. There is none by default.
+  and the plan may set `max_attempts` as a last-resort pause, discouraged. There is none by default. The result
+  also carries `triage`; see "Failure triage" below.
 - Build every retry brief with `python3 scripts/retry.py brief --plan plan.json --task <id> --verdict
   verdict.json --attempt <n> [--fresh]`: it names exactly what failed and orders the worker to run the task's own
   commands before reporting done. Send it as the findings above. If retried workers die at start, the cause
@@ -73,6 +74,21 @@ asks the operator when the same task keeps failing, but the retrying does not st
 - A failure never ends in `blocked`. Its dependents keep waiting. The card stays `doing`, with the attempt
   count and the last findings in `result` (`CONTRACT.md` in the `connectors/` folder at the root of the
   orca-orchestrator checkout).
+
+## Failure triage
+
+Every failure is triaged; `retry.py next` returns `triage` for the last one. Four identical failures in a row
+(two per executor, on two executors) come back as `pause` with "same failure, needs triage": stop redispatching
+and go to step 2.
+
+1. **Needs development** (`develop`): send the worker the findings. It may go back and forth ten times or more
+   while the failure changes.
+2. **Needs manual action** (`coordinator`, or `operator` when you cannot): not the worker's code. Fix it
+   yourself when you can, without a new dispatch: delete generated files out of scope (`__pycache__`, `.pyc`,
+   `.DS_Store`) in the worktree and run `verify.py` again; answer a question the plan already answers. A wrong
+   check in the plan needs the operator's yes before you change it. If you cannot, tell the operator what it is
+   and wait; record `resumed` when they unblock it.
+3. **What must not happen**: redispatching with the same error again and again.
 
 ## A worker stopped to ask for a decision
 

@@ -1,8 +1,11 @@
 """Retry decisions and the retry brief. Stdlib only. This script decides; it never calls Orca.
 
-A failed task is retried without a cap. Three safeguards keep that from becoming a blind loop:
-the same failure twice in a row moves the task up the ladder at once; workers that keep dying at start
-pause the task for the operator; and an optional plan `max_attempts` is a last-resort pause.
+A failed task is retried without a count cap, while the failure keeps changing. Safeguards against a blind loop:
+the same failure twice in a row moves the task up the ladder at once; the same failure SAME_PAUSE times in a
+row pauses the task ("same failure, needs triage"); workers that keep dying at start pause it for the
+operator; an optional plan `max_attempts` is a last resort, discouraged. `triage` says who acts on the last
+failure: "develop" (back to a worker with the findings), "coordinator" (only generated files out of scope:
+delete them and run verify again, no new dispatch) or "operator" (the task is paused).
 
   python3 scripts/retry.py next --attempts attempts.json [--max-attempts N]
   python3 scripts/retry.py brief --plan plan.json --task T-1 --verdict verdict.json --attempt 2
@@ -25,6 +28,8 @@ from pick import FAILS_PER_EXECUTOR  # noqa: E402
 SAME_FAILURE = 2   # identical failures in a row before the executor counts as worn out
 DYING_STREAK = 3   # workers in a row that exited without reporting
 ALERT_STREAK = 3   # identical failures in a row that deserve the operator's attention
+SAME_PAUSE = 4     # identical failures in a row: stop redispatching (two per executor on two executors)
+GENERATED = re.compile(r"(^|/)(__pycache__(/|$)|\.DS_Store$)|\.pyc$")
 
 
 def signature(attempt):
@@ -43,6 +48,13 @@ def _trailing(items, same):
     return n
 
 
+def only_generated_out_of_scope(attempt):
+    """True when the one failed check is scope and every path it names is a known generated file."""
+    failed = [c for c in ((attempt.get("verdict") or {}).get("checks") or []) if not c["passed"]]
+    m = len(failed) == 1 and failed[0]["name"] == "scope" and re.match(r"out of scope: (.*) \(", failed[0].get("detail", ""))
+    return bool(m) and all(GENERATED.search(x.strip()) for x in m.group(1).split(","))
+
+
 def decide(attempts, max_attempts=None):
     counted = [a for a in attempts if a.get("outcome") != "limit"]
     failures = [a["executor"] for a in counted]
@@ -56,11 +68,14 @@ def decide(attempts, max_attempts=None):
     pause, reason = False, ""
     if dying >= DYING_STREAK:
         pause, reason = True, f"{dying} workers in a row exited without reporting: the operator must look"
+    elif same >= SAME_PAUSE:
+        pause, reason = True, f"same failure {same} times in a row, needs triage: stop redispatching it"
     elif max_attempts and len(counted) >= max_attempts:
         pause, reason = True, f"the plan's last-resort limit of {max_attempts} attempts is reached"
     alert = reason or (f"the same failure {same} times in a row" if same >= ALERT_STREAK else "")
+    triage = "coordinator" if counted and only_generated_out_of_scope(counted[-1]) else "operator" if pause else "develop"
     return {"failures": ",".join(failures), "attempt": len(counted) + 1, "pause": pause,
-            "reason": reason, "alert": alert}
+            "reason": reason, "alert": alert, "triage": triage}
 
 
 def brief(task, verdict, attempt, forbidden_resources=(), fresh=False):
@@ -79,6 +94,7 @@ def brief(task, verdict, attempt, forbidden_resources=(), fresh=False):
     lines += ["", "Change only: " + ", ".join(task["touch_paths"]) + ". Do not commit or push."]
     if forbidden_resources:
         lines.append("Do not touch: " + ", ".join(forbidden_resources) + ".")
+    lines.append("Leave no generated files outside the scope: run python with -B and delete any __pycache__ before you report.")
     return "\n".join(lines)
 
 

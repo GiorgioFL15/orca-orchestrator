@@ -23,7 +23,7 @@ field, because response shapes have changed between versions.
 - An Orca refusal is never retried as is and never worked around: no new Run or Task to dodge the circuit
   breaker. Stop and ask the operator. See [recovery.md](reference/recovery.md).
 - One coordinator terminal is bound to one Run at a time.
-- A failed task is never abandoned: it is retried, with the findings, until it passes.
+- A failed task is never abandoned and has no attempt cap: each failure is triaged ([recovery.md](reference/recovery.md)).
 
 ## Accepted limit (v1)
 

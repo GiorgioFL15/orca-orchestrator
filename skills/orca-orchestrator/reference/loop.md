@@ -31,6 +31,6 @@ pause, record `resumed`: the task's attempt count starts over.
 
 ## What it does not decide
 
-- The same failure repeating does not pause a task by itself: it climbs the ladder and raises an `alert` you
-  must show the operator. Set `max_attempts` in the plan for a last-resort pause.
+- A count of attempts never pauses a task. The same failure three times raises an `alert`; four times in a
+  row pauses it for triage ([recovery.md](recovery.md)). `max_attempts` in the plan is a discouraged last resort.
 - QA green per task does not prove the assembled system. See "End-to-end" in [plan-format.md](plan-format.md).

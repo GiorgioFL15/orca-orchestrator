@@ -33,8 +33,8 @@ checks it; on the plan it is the default for every task; without both it is 5. S
 
 Also optional: on a task, `exclusive: true` (runs only when nothing else is active; later tasks wait for it);
 on the plan, `forbidden_resources` (list of strings, such as local ports or services other projects use; the
-retry brief repeats them and the initial brief must too) and `max_attempts` (a last-resort pause; none by
-default). Give every worker its own port for any local test service and say so in its brief.
+retry brief repeats them and the initial brief must too) and `max_attempts` (a last-resort pause, discouraged: a count
+ignores whether the failure is changing; none by default). Give every worker its own port for any local test service and say so in its brief.
 
 ## Rules
 
