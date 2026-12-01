@@ -16,6 +16,7 @@ from datetime import datetime, timezone
 DEFAULT_MINUTES = 5
 STUCK_AFTER = 2      # unchanged checks in a row before a worker counts as stuck
 MAX_RESTARTS = 2     # restarts of a stuck task before the operator is asked
+GRACE_S = 120        # a worker that has shown no output this long after it was first seen gets `submit`
 LIMIT = re.compile(r"usage limit|rate limit|limit (resets|reached)", re.I)
 
 
@@ -29,13 +30,13 @@ def _act(item, verdict, action, reason, **extra):
             "action": action, "reason": reason, **extra}
 
 
-def _judge(item, e):
+def _judge(item, e, now):
     """One due check of one worker. Updates entry e in place and returns an action."""
     out = item.get("output") or ""
     if item["state"] == "queued":  # not started yet, held back by the machine: a wait, never a failure
         return _act(item, "waiting_capacity", "none", "waiting for capacity (memory); not a failure")
     if item["state"] in ("exited", "failed"):
-        e.update(quiet=0, nudged=False, digest=None, q_id=None, escalated=False)
+        e.update(quiet=0, nudged=False, digest=None, q_id=None, escalated=False, first_seen=None, submitted=False)
         if LIMIT.search(out):
             return _act(item, "limit", "block_executor", "the provider refused for a usage limit")
         return _act(item, "exited", "retry", "the worker ended without reporting done")
@@ -56,6 +57,13 @@ def _judge(item, e):
         return _act(item, "needs_answer", "escalate", "the question is not answered by the plan",
                     question=q.get("text", ""))
     digest = hashlib.sha256(out.encode("utf-8", "replace")).hexdigest()
+    if not e.get("first_seen"):
+        e["first_seen"] = now.isoformat()
+    if (digest == e.get("digest") and item.get("no_output") and not e.get("submitted")
+            and (now - datetime.fromisoformat(e["first_seen"])).total_seconds() >= GRACE_S):
+        e["submitted"] = True  # once: after this a silent worker takes the normal stuck path
+        return _act(item, "not_started", "submit", "no output since it started: the brief may be pasted but not "
+                    "submitted; read the terminal, send Enter once", terminal=item.get("terminal"))
     if digest != e.get("digest"):
         e.update(digest=digest, quiet=0, nudged=False, escalated=False, q_id=None)
         return _act(item, "working", "none", "output changed since the last check")
@@ -66,7 +74,7 @@ def _judge(item, e):
         e["nudged"] = True
         return _act(item, "stuck", "nudge", "no new output; ask the worker for its status and to continue")
     if e.get("restarts", 0) < MAX_RESTARTS:
-        e.update(restarts=e.get("restarts", 0) + 1, nudged=False, quiet=0, digest=None)
+        e.update(restarts=e.get("restarts", 0) + 1, nudged=False, quiet=0, digest=None, first_seen=None, submitted=False)
         return _act(item, "stuck", "restart", "still silent after a nudge; stop it and retry on the next executor")
     if e.get("escalated"):
         return _act(item, "stuck", "none", "waiting for the operator")
@@ -88,7 +96,7 @@ def tick(plan, snapshot, state, now):
             left = every - age
         else:
             before = e.get("digest")
-            act = _judge(item, e)
+            act = _judge(item, e, now)
             actions.append(act)
             e["verdict"] = act["verdict"]
             if e.get("digest") not in (None, before):

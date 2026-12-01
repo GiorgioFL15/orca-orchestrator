@@ -86,6 +86,7 @@ Coordinate two plans from two terminals.
 | `worker-start --task <task_id> --worktree path:<path> --agent ... --model ... [--retry-of <dispatch_id>] --retry-request <id>` | Start again in an existing worktree. Creation flags (`--repo`, `--base-branch`, `--name`) are rejected there. |
 | `worker-show --dispatch <id>` | One worker's state. `observation.agentWait` set means it waits on a prompt only a person can answer: healthy, not failed. Seen on 1.4.277: a top-level `waitingOnHuman` that was the string `"unknown"` when Orca could not tell; only `true` counts. |
 | `worker-read --dispatch <id> [--limit <n>]` | Bounded output; still readable after release. |
+| `orca terminal send --terminal <handle> --enter` (no `--text`) | The `submit` action of `monitor.py`: send Enter once to a worker whose pasted brief was never submitted. `--help` on 1.4.285 lists `--terminal`, `--text`, `--enter`, `--wait-submit`; running it without `--text` is not tried against a real worker. The handle is `terminal` in `worker-show`. This is the one place a coordinator types into a worker's terminal; messages to an agent go through `orchestration send`. |
 | `worker-list [--run <id>] [--terminal-state <state>]` | All workers of the Run. Terminal state is separate from task status. |
 | `worker-stop --dispatch <id>` | Stop a worker and its helpers. Never deletes the worktree. |
 | `worker-release --dispatch <id>` | Close the terminal of a settled worker. Idempotent. Orca may also release it about 2 minutes after an accepted `worker_done`. |

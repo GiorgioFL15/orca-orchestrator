@@ -10,6 +10,13 @@ and a worktree or terminal left open keeps using memory. Removing a worktree whi
 Refuses unless the ledger says the task is accepted. If integration fails, or a worker cannot be ended,
 nothing further happens and the worktree stays. `--base` creates the branch from that ref when it is missing.
 Prints JSON {ok, step, error, integrate}. Exit 0 when ok, 1 when not, 2 on bad input.
+
+  python3 scripts/close_task.py sweep --state-dir D
+
+The plan-close sweep. It reads D/map.json, the worktrees and dispatches this run created, and handles what is
+still there: a worktree with no changes (git status clean, HEAD still at the recorded base) has its dispatch
+released or stopped and is removed; a worktree with changes is listed and left alone. A worktree that is not in
+map.json is never looked at. Prints JSON {ok, removed, kept, gone}; exit 1 when something could not be ended.
 """
 import argparse
 import json
@@ -27,6 +34,37 @@ def orca(args):
     return subprocess.run(["orca", *args], capture_output=True, text=True).returncode
 
 
+def end_dispatch(d, run):
+    """Release a dispatch; when it is not settled, stop it and release again. Returns the exit code (0 = ended)."""
+    if run(["orchestration", "worker-release", "--dispatch", d]):
+        run(["orchestration", "worker-stop", "--dispatch", d])
+        return run(["orchestration", "worker-release", "--dispatch", d])
+    return 0
+
+
+def _git(wt, *args):
+    p = subprocess.run(["git", *args], cwd=wt, capture_output=True, text=True)
+    return p.stdout.strip() if p.returncode == 0 else None
+
+
+def sweep(state_dir, run=orca):
+    with open(os.path.join(state_dir, "map.json"), encoding="utf-8") as f:
+        m = json.load(f)
+    res = {"ok": True, "removed": [], "kept": [], "gone": []}
+    for tid, e in sorted(m.items()):
+        wt = e["worktree"]
+        if not os.path.isdir(wt):
+            res["gone"].append(tid)  # already closed
+        elif _git(wt, "status", "--porcelain") != "" or _git(wt, "rev-parse", "HEAD") != e.get("base"):
+            res["kept"].append({"task": tid, "worktree": wt, "reason": "has changes (or git could not say): not removed"})
+        elif end_dispatch(e["dispatch"], run) or run(["worktree", "rm", "--worktree", f"path:{wt}", "--delete-branch"]):
+            res.update(ok=False)
+            res["kept"].append({"task": tid, "worktree": wt, "reason": "its dispatch or worktree could not be ended"})
+        else:
+            res["removed"].append({"task": tid, "worktree": wt, "dispatch": e["dispatch"]})
+    return res
+
+
 def close(ledger_path, task, worktree, branch, message, dispatches, base=None, run=orca, integrate=integ.integrate):
     res = {"ok": False, "step": "check", "error": None, "integrate": None}
     if task not in ledger.state(ledger.read(ledger_path))["accepted"]:
@@ -42,11 +80,9 @@ def close(ledger_path, task, worktree, branch, message, dispatches, base=None, r
         return res
     res["step"] = "end workers"
     for d in dispatches:
-        if run(["orchestration", "worker-release", "--dispatch", d]):  # not settled: stop it, then release
-            run(["orchestration", "worker-stop", "--dispatch", d])
-            if run(["orchestration", "worker-release", "--dispatch", d]):
-                res["error"] = f"worker {d} could not be ended, worktree kept"
-                return res
+        if end_dispatch(d, run):
+            res["error"] = f"worker {d} could not be ended, worktree kept"
+            return res
     res["step"] = "remove worktree"
     if run(["worktree", "rm", "--worktree", f"path:{worktree}", "--delete-branch"]):
         res["error"] = "orca worktree rm failed"
@@ -56,6 +92,17 @@ def close(ledger_path, task, worktree, branch, message, dispatches, base=None, r
 
 
 def main(argv=None):
+    if (argv if argv is not None else sys.argv[1:])[:1] == ["sweep"]:
+        ap = argparse.ArgumentParser(prog="close_task sweep")
+        ap.add_argument("sweep")
+        ap.add_argument("--state-dir", required=True)
+        try:
+            r = sweep(ap.parse_args(argv).state_dir)
+        except (OSError, ValueError, KeyError) as ex:
+            print(f"error: {ex!r}", file=sys.stderr)
+            return 2
+        print(json.dumps(r, indent=2))
+        return 0 if r["ok"] else 1
     ap = argparse.ArgumentParser(prog="close_task")
     for n in ("ledger", "task", "worktree", "branch", "message"):
         ap.add_argument(f"--{n}", required=True)

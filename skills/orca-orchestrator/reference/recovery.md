@@ -24,6 +24,10 @@ Never start a second worker for a task that already has a live one.
 An empty `check --wait` is a checkpoint, not a failure. After a few empty waits, look at the worker with
 `worker-show --dispatch <id> --json` and `worker-list --json`.
 
+- **Verify before redoing.** A worker that exited or was lost with changes in its worktree may have finished:
+  its "done" is often what got lost. Run `python3 scripts/coordinator.py qa` first (it needs `map.json` and the
+  worktree, not a recorded `worker_done`) and retry only if QA fails. A coordinator that restarts does the same
+  for every task whose worktree has changes and no `accepted`: it re-runs QA instead of losing the work.
 - Declare it failed only with positive evidence from Orca that the worker exited or settled without
   reporting. Then `worker-stop --dispatch <id>` first (Orca can refuse a retry with `task_not_startable` while
   the dead dispatch still counts as active), `task-update --status failed`, `worker-release`, and retry.
@@ -37,7 +41,11 @@ An empty `check --wait` is a checkpoint, not a failure. After a few empty waits,
 `check --wait` returns `question` and `escalation` messages along with `worker_done`.
 
 - Answer with `reply --id <msg_id> --body <text>` only when the answer is already in the approved plan.
-- Anything else (scope, design, credentials, permissions) goes to the operator. Its card shows `blocked`
+- Anything else (scope, design, credentials, permissions) goes to the operator, raised once as a question with
+  choices and the recommendation first, not buried in a report: the interactive question prompt in a plain session,
+  the bot's item set to "needs you" in bot mode; a manual step gets a "done" choice. Record `ledger.py add --event
+  escalated` (or `paused`) so it shows as waiting on the operator, and `resumed` when answered. Do not re-ask on
+  every monitor pass, and do not open a prompt for a plain capability question. Its card shows `blocked`
   only while it waits for the answer; independent tasks keep running.
 
 ## Retries
@@ -137,4 +145,5 @@ A refusal is Orca protecting the Run (task not startable, a circuit breaker, a b
 4. Unread mail is still in the Run mailbox; `inbox --terminal run:<run_id> --limit <n> --full` shows mail
    already read.
 5. Rebuild the accepted set from your report or the board cards. Re-run `verify.py` on any task whose
-   acceptance you cannot prove.
+   acceptance you cannot prove, and run `coordinator.py qa` on every task whose worktree has changes and no
+   `accepted` event: a finished worker's report may have been lost, and QA needs no recorded `worker_done`.

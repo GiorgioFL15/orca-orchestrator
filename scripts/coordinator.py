@@ -6,10 +6,14 @@ not rewrite the same glue. Everything comes by argument, nothing is fixed. State
 verdicts and `snapshot.json`. Every Orca call goes through `orca()`, so tests inject a fake.
 
   coordinator.py start    --plan P --state-dir D --task T-1 --executor claude:haiku --attempt 1 --base main
-                          --repo SELECTOR [--spec FILE] [--worktree new-top-level]
+                          --repo SELECTOR [--spec FILE] [--worktree new-top-level] [--panel OUT [--manual FILE]]
   coordinator.py qa       --plan P --state-dir D --task T-1
   coordinator.py retry    --plan P --state-dir D --task T-1 --executors E --base main --repo SELECTOR [--spec FILE]
   coordinator.py snapshot --state-dir D
+
+`--panel OUT` (start, qa, retry) rewrites the panel file after every ledger event those write; `--manual FILE`
+adds the tasks you do by hand (panel.py). `qa` needs only map.json and the worktree: it does not need a recorded
+worker_done, so a finished worker whose report was lost, or a restarted coordinator, runs it all the same.
 
 Each prints one JSON object with `ok` and a `next` sentence. Exit 0 when ok, 1 when not, 2 on bad input.
 """
@@ -212,7 +216,8 @@ def snapshot(state_dir, ledger_path=None, run=orca):
         # agentWait is the documented field; waitingOnHuman is a string ("unknown") when Orca could not tell
         wait = show.get("waitingOnHuman") is True or bool((show.get("observation") or {}).get("agentWait"))
         item = {"task": tid, "dispatch": d, "executor": m[tid]["executor"], "state": "exited" if ended else "running",
-                "output": _text(read), "agent_wait": wait}
+                "output": _text(read), "agent_wait": wait, "terminal": show.get("terminal"),
+                "no_output": not find(read, "messages")}  # no transcript yet: monitor.py checks the output never moved
         q = next((x for x in qs if find(x, "dispatchId") == d or (show.get("terminal") and x.get("from") == show["terminal"])), None)
         if q:
             item["question"] = {"id": q["id"], "text": q.get("body") or q.get("subject", "")}
@@ -232,6 +237,8 @@ def main(argv=None):
         if name != "snapshot":
             p.add_argument("--plan", required=True)
             p.add_argument("--task", required=True)
+            p.add_argument("--panel", help="rewrite this panel file after every ledger event")
+            p.add_argument("--manual", help="panel: file of manual tasks")
         if name in ("start", "retry"):
             p.add_argument("--base", required=True, help="branch the new worktree starts from")
             p.add_argument("--repo", required=True, help="Orca repo selector, such as id:<id> or path:<path>")
@@ -249,6 +256,9 @@ def main(argv=None):
         else:
             plan = _load(a.plan)
             _task(plan, a.task)
+            if a.panel:
+                ledger.on_add = ledger.panel_hook(a.plan, a.ledger or os.path.join(a.state_dir, "ledger.jsonl"),
+                                                  a.panel, a.manual)
             r = {"start": lambda: start(plan, a.state_dir, a.task, a.executor, a.attempt, a.base, a.repo, a.spec,
                                         a.ledger, a.worktree),
                  "qa": lambda: qa(plan, a.state_dir, a.task, a.ledger),

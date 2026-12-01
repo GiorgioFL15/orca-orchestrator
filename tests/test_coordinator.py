@@ -200,6 +200,7 @@ class CoordinatorTest(unittest.TestCase):
         self.assertEqual((snap[0]["state"], snap[0]["agent_wait"], snap[0]["executor"]), ("running", True, "claude:haiku"))
         self.assertEqual(snap[0]["question"], {"id": "m1", "text": "Which db?"})
         self.assertIn("which db?", snap[0]["output"])
+        self.assertEqual((snap[0]["terminal"], snap[0]["no_output"]), ("t9", False))
         acts, _, _ = monitor.tick(PLAN, snap, {}, NOW)
         self.assertEqual((acts[0]["verdict"], acts[0]["action"]), ("needs_answer", "answer"))
 

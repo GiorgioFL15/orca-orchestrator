@@ -5,6 +5,7 @@ at once, and a loop that died leaves nothing behind that blocks the next one.
 
   python3 scripts/lock.py acquire --file .orca-orchestrator/coordinator.lock   # exit 0 got it, 1 held by a live pid
   python3 scripts/lock.py release --file .orca-orchestrator/coordinator.lock
+  python3 scripts/lock.py status --file .orca-orchestrator/coordinator.lock   # exit 0 only when a live pid holds it
 `acquire` records the pid given by `--pid` (default: the parent process, which is the loop that called it).
 """
 import argparse
@@ -50,6 +51,14 @@ def acquire(path, pid):
     return False, _holder(path)  # another starter won the race
 
 
+def status(path):
+    """("free", None) no lock file, ("stale", pid) its process is gone, ("held", pid) its process is alive."""
+    holder = _holder(path)
+    if holder is None:
+        return "free", None
+    return ("held" if alive(holder) else "stale"), holder
+
+
 def release(path, pid):
     if _holder(path) == pid:
         os.remove(path)
@@ -59,11 +68,15 @@ def release(path, pid):
 
 def main(argv=None):
     ap = argparse.ArgumentParser(prog="lock")
-    ap.add_argument("cmd", choices=("acquire", "release"))
+    ap.add_argument("cmd", choices=("acquire", "release", "status"))
     ap.add_argument("--file", required=True)
     ap.add_argument("--pid", type=int, default=os.getppid())
     a = ap.parse_args(argv)
     try:
+        if a.cmd == "status":
+            st, holder = status(a.file)
+            print(st if holder is None else f"{st}: pid {holder}")
+            return 0 if st == "held" else 1
         if a.cmd == "acquire":
             ok, holder = acquire(a.file, a.pid)
             print("acquired" if ok else f"held by pid {holder}")

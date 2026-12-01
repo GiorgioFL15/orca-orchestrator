@@ -153,10 +153,11 @@ class QueuedAndStatusTest(unittest.TestCase):
         state = {"B": {"changed_at": (T0 - timedelta(minutes=12)).isoformat()}, "D": {"verdict": "stuck"}}
         cols = status.stages(self.PLAN, {"A"}, set(), snap, state, T0)
         self.assertEqual(cols["done"], ["A  A"])
-        self.assertEqual(cols["in progress"], ["B  claude:haiku, silent for 12 min",
-                                                "E  queued: waiting for machine capacity"])
-        self.assertEqual(cols["attention"], ["D  stuck (cursor:composer)"])
-        self.assertEqual(cols["not started"], ["C  ready"])
+        self.assertEqual(cols["in progress"], ["B  B: claude:haiku, silent for 12 min",
+                                                "E  E: queued, waiting for machine capacity"])
+        self.assertEqual(cols["attention"], ["D  D: stuck (cursor:composer)"])
+        self.assertEqual(cols["not started"], ["C  C: ready"])
+        self.assertEqual(status.stages(self.PLAN, set(), set(), [], {}, T0, {"C"})["waiting on operator"], ["C  C"])
         self.assertIn("accepted by QA, waiting for its review",
                       status.stages(self.PLAN, set(), {"A"}, [], {}, T0)["in progress"][0])
 
